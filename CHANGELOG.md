@@ -11,7 +11,7 @@ Write it with RawWrite for Windows (or `dd`) and check the SHA-256 first.
 - **12/16/99:**
   - No-battery flasher: IBM's flasher no longer insists on a charged battery pack. Keep AC plugged in.
   - The boot screen is the summary only, with a countdown: F1 opens setup, Enter boots right away.
-- Boot Summary Delay setting (2-30 s) in Advanced Setup, stored in CMOS 7Dh.
+- **12/18/99:** Boot Summary Delay setting (2-30 s) in Advanced Setup, stored in CMOS 7Dh.
 - 12/15/99: summary screen at the end of POST; POST errors go straight to IBM's Easy-Setup.
   Fixes a near-call/far-return trap in IBM's setup launcher.
 - Better lh5 compressor: about 1 KB more room in the ROM.

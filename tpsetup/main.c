@@ -305,6 +305,7 @@ enum {
     S_C_VEXP, S_C_STBY, S_C_LOWB, S_C_SLED, S_C_KRATE, S_C_TPOINT, S_C_AUDIO, S_C_AIRQ, S_C_VOL,
     S_C_SPD0, S_C_SPD1, S_C_SPD2, S_C_SPD3, S_C_HDD0, S_C_HDD1, S_C_HDD2, S_C_HDD3,
     S_C_LCD0, S_C_LCD1, S_C_LCD2, S_C_LCD3, S_C_SUS0, S_C_SUS1, S_C_SUS2, S_C_SUS3, S_C_DDC,
+    S_C_SUMT,      /* tpsetup's own: boot summary delay, CMOS 7Dh (unused by IBM; bit 7 = set by us) */
     /* not stored: the profile picker and four rows that show/edit the picked profile's S_C_SPDx/SUSx/LCDx/HDDx */
     S_C_PROF, S_C_PSPD, S_C_PSUS, S_C_PLCD, S_C_PHDD,
     S_NONE
@@ -323,6 +324,8 @@ static const char *const o_spd[] = { "Fast", "Medium", "Slow" };
 static const char *const o_kr[] = { "Normal", "Fast" };
 static const char *const o_irq[] = { "IRQ 5", "IRQ 10", "IRQ 11", "IRQ 15", "Disabled" };
 static const char *const o_prof[] = { "AC", "Battery High", "Battery Medium", "Battery Low" };
+static const char *const o_sumt[] = { "2 s", "3 s", "5 s", "10 s", "15 s", "20 s", "30 s" };
+static const u8 sumt_s[] = { 2, 3, 5, 10, 15, 20, 30 };
 static const char *const o_vol[] = { "0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10" };
 
 struct setting {
@@ -400,6 +403,8 @@ static const struct setting set[] = {
     L("Audio", S_C_AUDIO, o_ed, "Built-in audio on or off (PS2 AUdio)."),
     L("UltraBay Serial Device", S_C_DDC, o_ed, "Turn the serial device in the diskette drive bay (UltraBay) on or off (PS2 DDC)."),
     L("Audio IRQ", S_C_AIRQ, o_irq, "Interrupt for the built-in audio. IRQ 15 can conflict with the PC Card slots under OS/2."),
+    HDR("Startup"),
+    L("Boot Summary Delay", S_C_SUMT, o_sumt, "How long the summary screen at power-on waits for F1 (setup) before booting. Enter boots at once."),
 };
 #define NSET (int)(sizeof(set) / sizeof(set[0]))
 static int val[S_NONE], orig[S_NONE];
@@ -440,6 +445,12 @@ static int c_check(void) { return c_crc() == ((cmos_read(0x32) << 8) | cmos_read
 static void c_fix(void) { u16 c = c_crc(); cmos_write(0x32, c >> 8); cmos_write(0x33, c & 0xFF); cmos_write(0x40, c_sum()); }
 static void c_rmw(u8 reg, u8 mask, u8 v) { cmos_write(reg, (cmos_read(reg) & ~mask) | (v & mask)); }
 static int c_bit(u8 reg, u8 mask) { return (cmos_read(reg) & mask) != 0; }
+/* boot summary delay in seconds: CMOS 7Dh bit 7 = ours, bits 0-4 = seconds (2-30); IBM's 00 = default 5 */
+static int boot_delay(void) {
+    u8 c = cmos_read(0x7D);
+    int t = c & 0x1F;
+    return !(c & 0x80) || t < 2 ? 5 : t > 30 ? 30 : t;
+}
 static int c_read(int id) {
     u8 c;
     if (id >= S_C_SPD0 && id <= S_C_SPD3) { c = cmos_read(0x50 + id - S_C_SPD0); return c >= 3 && c <= 5 ? c - 3 : -1; }
@@ -471,6 +482,7 @@ static int c_read(int id) {
     case S_RI: return (cmos_read(0x43) & 7) == 0;
     case S_LBAT: return c_bit(0x42, 8);
     case S_C_DDC: return !c_bit(0x47, 2);
+    case S_C_SUMT: { int i, s = boot_delay(); for (i = 0; i < 6 && sumt_s[i] < s; i++) ; return i; }
     case S_C_PROF: return 0;
     case S_C_PSPD: return c_read(S_C_SPD3) < 0 ? -1 : 0;
     case S_C_PSUS: case S_C_PLCD: case S_C_PHDD: return c_read(S_C_HDD3) < 0 ? -1 : 0;
@@ -505,6 +517,7 @@ static int c_write(int id) {
     case S_RI: c_rmw(0x43, 7, v ? 0 : 7); break;
     case S_LBAT: c_rmw(0x42, 8, v ? 8 : 0); break;
     case S_C_DDC: c_rmw(0x47, 2, v ? 0 : 2); break;
+    case S_C_SUMT: cmos_write(0x7D, 0x80 | sumt_s[v]); break;
     default: return 0x86;
     }
     c_fix();
@@ -1554,20 +1567,20 @@ static int summary_wait_f1(void) {
 /* ROM boot screen: IBM's POST has already counted and tested memory, so only the summary.
  * 5 s: F1 = setup, Enter = boot now, otherwise boot when the time runs out. Returns 1 for setup. */
 static int rom_boot_screen(void) {
-    u16 t0, shown = 0xFFFF;
+    u16 t0, shown = 0xFFFF, ticks = boot_delay() * 182 / 10;
     u32 spin = 0;
     vfill(0, 24, 0x07);
     LINE(0, 0, 0x0F, "IBM ThinkPad %s  BIOS %s %s  Setup " TPSETUP_VER, (u32)M->name, (u32)bios_pn, (u32)bios_date);
     summary_box();                               /* probes the disks: can take a while, count from after it */
     t0 = peekw(0x46C);
     for (;;) {
-        u16 el = peekw(0x46C) - t0, left = el >= 91 ? 0 : ((91 - el) * 10 + 181) / 182;   /* 18.2 ticks/s, 5 4 3 2 1 */
+        u16 el = peekw(0x46C) - t0, left = el >= ticks ? 0 : ((ticks - el) * 10 + 181) / 182;   /* 18.2 ticks/s */
         if (left != shown) {
             shown = left;
             vrect(0, 24, 79, 24, ' ', 0x07);
             LINE(0, 24, 0x07, "Press <F1> for SETUP, <Enter> to boot now ... %u", (u32)left);
         }
-        if (!left || ++spin > 20000000u) break;   /* also give up if the BIOS tick is not running */
+        if (!left || ++spin > 120000000u) break;   /* also give up if the BIOS tick is not running */
         if (key_waiting()) {
             u16 k = getkey();
             if ((k >> 8) == 0x3B) return 1;

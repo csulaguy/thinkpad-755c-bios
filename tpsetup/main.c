@@ -1458,24 +1458,24 @@ static void summary_box(void) {
     LINE(3, y++, 0x07, "BIOS Part Number   : %s", (u32)bios_pn);
     LINE(3, y++, 0x07, "BIOS Date          : %s", (u32)bios_date);
     y = 8;
-    LINE(42, y++, 0x07, "Base Memory Size   : %u KB", base);
-    LINE(42, y++, 0x07, "Ext. Memory Size   : %u KB %s", ext, (u32)(mem_bad == 0 ? "OK" : mem_bad == 0xFFFFFFFFu ? "" : "ERROR"));
+    LINE(42, y++, 0x07, "Base Memory   : %u KB", base);
+    LINE(42, y++, 0x07, "Ext. Memory   : %u KB %s", ext, (u32)(mem_bad == 0 ? "OK" : mem_bad == 0xFFFFFFFFu ? "" : "ERROR"));
     probe_disks();
     for (n = 0; n < 2; n++) {
         if (disk_ok[n]) SFMT(b, "%u MB %s", disk[n].sectors / 2048, (u32)(disk[n].lba ? "LBA" : "CHS"));
         else SFMT(b, "None");
-        LINE(42, y++, 0x07, "Hard Disk %c:       : %s", (u32)(n ? 'D' : 'C'), (u32)b);
+        LINE(42, y++, 0x07, "Hard Disk %c:  : %s", (u32)(n ? 'D' : 'C'), (u32)b);
     }
     {   int i; char *o = b; *o = 0;
-        for (i = 0; i < 2; i++) { u16 p = peekw(0x400 + i * 2); if (p) { SFMT(o, "%03X ", (u32)p); while (*o) o++; } }
+        for (i = 0; i < 4; i++) { u16 p = peekw(0x400 + i * 2); if (p) { SFMT(o, "COM%u %03X ", (u32)(i + 1), (u32)p); while (*o) o++; } }
         if (o == b) SFMT(b, "None");
-        LINE(42, y++, 0x07, "Serial Port(s)     : %s", (u32)b);
+        LINE(42, y++, 0x07, "Serial Ports  : %s", (u32)b);
         o = b; *o = 0;
-        for (i = 0; i < 3; i++) { u16 p = peekw(0x408 + i * 2); if (p) { SFMT(o, "%03X ", (u32)p); while (*o) o++; } }
+        for (i = 0; i < 3; i++) { u16 p = peekw(0x408 + i * 2); if (p) { SFMT(o, "LPT%u %03X ", (u32)(i + 1), (u32)p); while (*o) o++; } }
         if (o == b) SFMT(b, "None");
-        LINE(42, y++, 0x07, "Parallel Port(s)   : %s", (u32)b);
+        LINE(42, y++, 0x07, "Parallel Ports: %s", (u32)b);
     }
-    LINE(42, y++, 0x07, "Power Source       : %s", (u32)(on_ac() ? "AC" : "Battery"));
+    LINE(42, y++, 0x07, "Power Source  : %s", (u32)(on_ac() ? "AC" : "Battery"));
     /* hard disk geometry under the box */
     y = 18;
     for (n = 0; n < 2; n++) {

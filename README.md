@@ -24,7 +24,8 @@ removed (see below). Each BIOS image is unchanged from the version that was test
 
 | image | what | tested |
 |---|---|---|
-| [`755c-tpsetup-121499.img`](https://github.com/csulaguy/thinkpad-755c-bios/raw/main/releases/755c-tpsetup-121499.img) (flasher, latest) | **755C/755Cs:** tpsetup in ROM (F1), IBM Easy-Setup inside it without the animation delays. BIOS date 12/14/99 | flashed and working |
+| [`7xx-tpsetup-755c-122299-360-010297.img`](https://github.com/csulaguy/thinkpad-755c-bios/raw/main/releases/7xx-tpsetup-755c-122299-360-010297.img) (**one disk for both**, latest) | **755C/755Cs and 355/360:** IBM's flasher picks the right BIOS by model. 755C 12/22/99: tpsetup, fast Easy-Setup, boot summary with settable delay (2-30 s), live clock, port names, CF fix. 360 01/02/97: same as `360-tpsetup-010297.img`. 750 files are IBM's, untouched | flashed OK on a 755C and a 360CSE |
+| [`755c-tpsetup-121499.img`](https://github.com/csulaguy/thinkpad-755c-bios/raw/main/releases/755c-tpsetup-121499.img) | **755C/755Cs:** tpsetup in ROM (F1), IBM Easy-Setup inside it without the animation delays. BIOS date 12/14/99 | flashed and working |
 | [`755c-tpsetup-121399.img`](https://github.com/csulaguy/thinkpad-755c-bios/raw/main/releases/755c-tpsetup-121399.img) | 755C/755Cs: tpsetup in ROM, Easy-Setup with IBM's animations. BIOS date 12/13/99 | flashed and working |
 | [`755c-dateonly-121299.img`](https://github.com/csulaguy/thinkpad-755c-bios/raw/main/releases/755c-dateonly-121299.img) (recovery) | 755C/755Cs: IBM's BIOS with only the date changed to 12/12/99. The way back from a tpsetup ROM | flashed and working |
 

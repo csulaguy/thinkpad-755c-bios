@@ -10,6 +10,18 @@ All three release diskettes now carry the patched flasher, which runs without a 
 The BIOS files on them are byte for byte the ones that were tested; only 2 bytes of `UPDTFLSH.EXE` changed.
 New SHA-256s are in [releases/SHA256SUMS](releases/SHA256SUMS).
 
+## 2026-12-19: one flash disk for the 755C and the 355/360
+
+`7xx-tpsetup-755c-122299-360-010297.img`, SHA-256 `0af5ce3eb0a79f055cf4d2e7e1050e97afaa7f38b142b6571d654aaa00aa1d67`
+
+IBM's update diskette holds one BIOS file per machine family and its flasher picks by model, so this disk carries
+both our BIOSes. Flashed successfully on a 755C and on a 360CSE.
+- 755C, BIOS date 12/22/99: everything since 12/14/99. Boot summary screen with port names (COM1 3F8, LPT1 378) and a
+  Boot Summary Delay option (Advanced Setup > Startup, 2-30 s, CMOS 76h); live clock in Advanced Setup; POST errors
+  straight to Easy-Setup; 8 GB CF fix; clears the 12/18/99 test build's leftover bits in CMOS 7Dh; smaller ROM build.
+- 355/360, BIOS date 01/02/97: the same BIOS as `360-tpsetup-010297.img`.
+- No-battery flasher, both of IBM's battery checks patched. Keep AC plugged in.
+
 ## 2026-12-19: 355/360 images
 
 - `360-tpsetup-010297.img`, SHA-256 `531a4908d7b05cebfcc500a5fe9538a0fc05c57afa9a452acd89a4b9a9eb6ac7`: tpsetup in ROM for the 355/360

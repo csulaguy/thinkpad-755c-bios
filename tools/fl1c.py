@@ -47,11 +47,23 @@ def off2ptr(o):
     return (0xE000, o) if o < 0x10000 else (0xF000, o - 0x10000)
 
 
+# 750/750C/750P (91G1719): two entries. Entry 0 = the SMM code, stored raw (POST copies it into SMRAM, F000:436B),
+# entry 1 = Easy-Setup (lh5, same decoder). No third module.
+RAW0 = (b'91G1719',)
+
+
+def nents(img):
+    return 2 if bytes(img[0:7]) in RAW0 else 3
+
+
 def directory(img):
     ents = []
-    for i in range(3):
+    for i in range(nents(img)):
         off, seg, ln = struct.unpack_from('<HHI', img, C0 + i * 8)
         o = ptr2off(seg, off)
+        if i == 0 and bytes(img[0:7]) in RAW0:
+            ents.append((o, ln, ln, ln))
+            continue
         packed, unp = struct.unpack_from('<II', img, C0 + o)
         assert ln == packed + 8, (i, ln, packed)
         ents.append((o, ln, packed, unp))
@@ -80,6 +92,9 @@ HOOK_AT = 0xEBA0              # bank 1 padding before the fixed INT 13h entry at
 HOOK_SITES = {
     b'91G1533': dict(boot=0x6721, f1=0x6753, after=0xDDA5, launch=0x8C83, cf=0xBC12),   # 755C/755Cs
     b'91G1534': dict(boot=0x6F2B, f1=0x6F5D, after=0xDE2D, launch=0x90A4, cf=0xBC9A),   # 355/360
+    # 750/750C/750P: the same decision code (F000:519F). Its launcher 7E63 starts with PUSHF, which Easy-Setup's
+    # RETF exit cannot pop: the stubs enter at 7E64. IBM's own call (to 7E63) is checked. No CF fix (other disk code).
+    b'91G1719': dict(boot=0x51CB, f1=0x51FB, after=0xDAF9, launch=0x7E64, f1call=0x7E63, cf=None),
 }
 
 
@@ -92,8 +107,9 @@ def hook_post(img):
     assert bytes(img[0:7]) in HOOK_SITES, "POST hooks: known for the 755C (91G1533) and 355/360 (91G1534) only"
     h = HOOK_SITES[bytes(img[0:7])]
     BOOT, F1, DDA5, LAUNCH, CF = h['boot'], h['f1'], h['after'], h['launch'], h['cf']
-    assert img[b1 + BOOT:b1 + BOOT + 4] == bytes.fromhex('33dbeb42'), f"{BOOT:04X} not as expected"
-    assert img[b1 + F1:b1 + F1 + 3] == b'\xe8' + _rel(F1 + 3, LAUNCH), f"{F1:04X} is not call {LAUNCH:04X}"
+    assert img[b1 + BOOT:b1 + BOOT + 3] == bytes.fromhex('33dbeb'), f"{BOOT:04X} not as expected"
+    assert img[b1 + BOOT + 4 + img[b1 + BOOT + 3]] == 0xC3, f"{BOOT:04X}: jmp does not go to a ret"
+    assert img[b1 + F1:b1 + F1 + 3] == b'\xe8' + _rel(F1 + 3, h.get('f1call', LAUNCH)), f"{F1:04X} is not the setup call"
     assert img[b1 + F1 + 3:b1 + F1 + 6] == b'\xe8' + _rel(F1 + 6, DDA5), f"{F1 + 3:04X} is not call {DDA5:04X}"
     # all registers are kept: POST's BP points at its stack frame, and setup returns with DS=ES=1000
     boot = bytearray(bytes.fromhex('601e0631c08ed8c706f0045450c706f204425 3'.replace(' ', '')))
@@ -119,13 +135,16 @@ def hook_post(img):
                        '595a58'              # pop cx/dx/ax
                        'c3')
     assert cf[8:10] == b'\x75\x2f' and len(cf) == 10 + 0x2f + 1, len(cf)
+    if CF is None:
+        cf = b''
     stubs = boot + f1 + cf
     assert not any(img[b1 + HOOK_AT - 16:b1 + HOOK_AT + len(stubs) + 16]), "hook area not free"
     img[b1 + HOOK_AT:b1 + HOOK_AT + len(stubs)] = stubs
     img[b1 + BOOT:b1 + BOOT + 4] = b'\xe8' + _rel(BOOT + 3, HOOK_AT) + b'\xc3'
     img[b1 + F1:b1 + F1 + 3] = b'\xe8' + _rel(F1 + 3, f1_at)
-    assert img[b1 + CF:b1 + CF + 3] == bytes.fromhex('bf007c'), f"{CF:04X} not as expected"
-    img[b1 + CF:b1 + CF + 3] = b'\xe8' + _rel(CF + 3, cf_at)
+    if CF is not None:
+        assert img[b1 + CF:b1 + CF + 3] == bytes.fromhex('bf007c'), f"{CF:04X} not as expected"
+        img[b1 + CF:b1 + CF + 3] = b'\xe8' + _rel(CF + 3, cf_at)
     print(f"POST hooks: boot screen F000:{HOOK_AT:04X}, F1/errors F000:{f1_at:04X}, CF heads F000:{cf_at:04X} ({len(stubs)} bytes)")
 
 
@@ -134,7 +153,10 @@ def unpack(path, outdir):
     os.makedirs(outdir, exist_ok=True)
     stem = os.path.basename(path).lstrip('$').split('.')[0]
     for i, (o, ln, packed, unp) in enumerate(directory(img)):
-        raw = lh5.decode(img[C0 + o + 8:C0 + o + ln], unp)
+        if i == 0 and bytes(img[0:7]) in RAW0:
+            raw = bytes(img[C0 + o:C0 + o + ln])
+        else:
+            raw = lh5.decode(img[C0 + o + 8:C0 + o + ln], unp)
         out = os.path.join(outdir, f'{stem}_e{i}.bin')
         open(out, 'wb').write(raw)
         print(out, len(raw))
@@ -148,6 +170,20 @@ def pack(base, out, setup=None, date=None, hook=False):
         raw = open(setup, 'rb').read()
         stream = lh5.encode(raw)
         assert lh5.decode(stream, len(raw)) == raw
+        if len(ents) == 2:                       # 750: entry 1 is the last one, rewrite it in place
+            o1 = ents[1][0]
+            end = o1 + 8 + len(stream)
+            assert end <= CSZ - 1, f"does not fit: ends at {end:#x}, {end - (CSZ - 1)} bytes too many"
+            area = img[C0:C0 + CSZ]
+            area[o1:] = bytes(CSZ - o1)
+            area[o1:o1 + 8] = struct.pack('<II', len(stream), len(raw))
+            area[o1 + 8:end] = stream
+            seg, off = off2ptr(o1)
+            struct.pack_into('<HHI', area, 8, off, seg, len(stream) + 8)
+            img[C0:C0 + CSZ] = area
+            print(f"entry 1 (setup): {o1:05x}+{len(stream) + 8:#x}, free {CSZ - 1 - end} bytes")
+            ents = None
+    if setup is not None and ents is not None:
         e0, e1, e2 = ents
         blob2 = bytes(img[C0 + e2[0]:C0 + e2[0] + e2[1]])
         o1 = e1[0]

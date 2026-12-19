@@ -23,14 +23,15 @@ gcc $CF -c crt0_rom.S -o out/crt0_rom.o
 gcc $CF -c bios.S -o out/bios.o
 gcc $CF -c lh5dec.c -o out/lh5dec.o
 gcc $CF -c flash750.S -o out/flash750.o
-for v in rom floppy ${ROMCE:+romce}; do
+for v in rom floppy ${ROMCE:+romce} $([ -f "$IBM/000E000_e1.bin" ] && echo mini); do
   D="-DBOOT_DELAY=${BOOT_DELAY:-5}"
   case $v in
     rom)    D="$D -DC_ONLY" ;;                 # 755C/355/360 ROM: CMOS settings only
     floppy) D="$D -DFLOPPY $FLOPPY_CFLAGS" ;;  # every model
+    mini)   D="$D -DC_ONLY -DMINI -ffunction-sections -fdata-sections" ;;   # 750 ROM: boot summary + Easy-Setup only
   esac
   gcc $CF $D -c main.c -o out/main_$v.o
-  ld -m elf_i386 -T link_rom.ld -nostdlib -o out/tpsetup_$v.elf out/crt0_rom.o out/main_$v.o out/lh5dec.o out/bios.o$([ $v = floppy ] && echo " out/flash750.o")
+  ld -m elf_i386 -T link_rom.ld -nostdlib $([ $v = mini ] && echo --gc-sections) -o out/tpsetup_$v.elf out/crt0_rom.o out/main_$v.o out/lh5dec.o out/bios.o$([ $v = floppy ] && echo " out/flash750.o")
   objcopy -O binary -j .text -j .rodata -j .data out/tpsetup_$v.elf out/tpsetup_$v.bin
 done
 if [ ! -f "$IBM/0015000_e1.bin" ]; then
@@ -46,3 +47,8 @@ if [ -f "$IBM/0014000_e1.bin" ]; then
 fi
 python3 -I mkblob.py out/tpsetup_floppy.elf out/tpsetup_floppy.bin "${FLOPPY_SETUP:-out/0015000_e1_fast.bin}" out/floppy_payload.bin "${FLOPPY_PN:-91G1533}"
 python3 -I mkfloppy.py out/fboot.bin out/floppy_payload.bin out/tpsetup.img ${DOSDIR:-$( [ -d "$IBM/dos" ] && echo "$IBM/dos")}
+# 750/750C/750P: small ROM build (6.7 KB free in its flash), with the 750's own Easy-Setup (delays removed)
+if [ -f "$IBM/000E000_e1.bin" ]; then
+  python3 -I ../tools/patch_fastsetup.py "$IBM/000E000_e1.bin" out/000E000_e1_fast.bin >/dev/null
+  python3 -I mkblob.py out/tpsetup_mini.elf out/tpsetup_mini.bin out/000E000_e1_fast.bin out/setup_750.bin 91G1719
+fi

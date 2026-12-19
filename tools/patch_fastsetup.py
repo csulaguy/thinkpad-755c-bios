@@ -37,8 +37,16 @@ T_PATCHES = [   # 355/360 (0014000_e1): same code, one start-up frame fewer
     (0x298D, "start-up device icon sequence, frame B: 0.7 s"),
     (0x29BC, "start-up device icon sequence, end: 0.7 s"),
 ]
+V_PATCHES = [   # 750/750C/750P (000E000_e1): the 755C's six calls, matched by the code around them
+    (0xCDC8, "icon animation (door, ambulance...): 3 frames x 0.5 s"),
+    (0x08BC, "pause after every icon action: 0.5 s"),
+    (0x2C69, "start-up device icon sequence, frame A: 0.7 s"),
+    (0x2C98, "start-up device icon sequence, frame B: 0.7 s"),
+    (0x2CD2, "start-up device icon sequence, frame C: 0.7 s"),
+    (0x2D0A, "start-up device icon sequence, end: 0.7 s"),
+]
 DELAY_SIG = bytes.fromhex('60b93200e807004875f761c3')
-MODELS = {0xC819: CE_PATCHES, 0xC787: C_PATCHES, 0xC447: T_PATCHES}
+MODELS = {0xC819: CE_PATCHES, 0xC787: C_PATCHES, 0xC447: T_PATCHES, 0xCACC: V_PATCHES}
 
 
 def main():

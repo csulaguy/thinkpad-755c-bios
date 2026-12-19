@@ -1750,6 +1750,14 @@ void tp_main(void) {
     cfg_load();
     load_settings();
     if (!summary_wait_f1()) tp_boot_hdd();
+#elif defined(MINI)
+    /* small ROM build (750 family): boot summary, then IBM's Easy-Setup for F1 and POST errors. No setup pages */
+    if (peekw(0x4F0) == ('T' | 'P' << 8) && peekw(0x4F2) == ('B' | 'S' << 8)) {
+        pokew(0x4F0, 0); pokew(0x4F2, 0);
+        if (!rom_boot_screen()) return;
+    }
+    launch_ibm();
+    return;
 #else
     if (peekw(0x4F0) == ('T' | 'P' << 8) && peekw(0x4F2) == ('B' | 'S' << 8)) {
         pokew(0x4F0, 0); pokew(0x4F2, 0);

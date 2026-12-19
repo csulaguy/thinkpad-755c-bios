@@ -31,6 +31,10 @@ both our BIOSes. Flashed successfully on a 755C and on a 360CSE.
   no-battery flasher.
 
 ## Unreleased (built, not yet tested on hardware)
+- **750/750C/750P (BIOS 91G1719): first modified BIOS, not yet flashed.** The 750 has only 6.7 KB free in its flash,
+  so it gets a small ROM build: boot summary screen with countdown, F1 and POST errors go to IBM's own 750 Easy-Setup
+  with the animation delays removed, new BIOS date. `tools/make750.sh`. IBM's 750 decoder unpacks it byte for byte (QEMU).
+- tpsetup floppy: DUMP BIOS TO FLOPPY works on the 750 family (checked on a 750 with the original 59G3970 BIOS).
 
 - **No-battery flasher for the 355/360:** the 360 goes through a second copy of IBM's battery check, which the
   first patch missed. `patch_nobattery.py` now patches both (2 more bytes).

@@ -121,7 +121,8 @@ static const struct machine machines[] = {
     { "91G2006", NAME_91G2006,     MK_CE,  0xFC, 1 },
     { "91G1533", "755C/755Cs",     MK_C,   0xF8, 1 },
     { "91G1534", "355/360",        MK_C,   0xF8, 1 },   /* CMOS map = 755C's, checked with PS2 on a 360CSE */
-    { "91G1719", "750/750C/750P",  MK_UNK, 0xF8, 0 },   /* MK_UNK: no settings; the floppy can dump the flash */
+    { "91G1719", "750/750C/750P",  MK_UNK, 0xF8, 0 },
+    { "59G3970", "750/750C/750P",  MK_UNK, 0xF8, 0 },   /* the 750's original 12/20/93 BIOS, same board */   /* MK_UNK: no settings; the floppy can dump the flash */
     { "91G1720", "750Ce",          MK_UNK, 0xF8, 0 },
     { 0,         "(unknown model)", MK_UNK, 0, 0 },
 };
@@ -1356,10 +1357,18 @@ u32 flash_grab_750ce(u32 sel, u32 dst_lin);    /* flash750.S: 750Ce */
 static void dump_bios(void) {
     u16 lba = peekw(0x7C49);
     int w, bad = 0, err = 0, ce = M->kind == MK_CE;
-    int m750 = M->pn && same_pn(M->pn, "91G1719") ? 1 : M->pn && same_pn(M->pn, "91G1720") ? 2 : 0;
+    int m750 = 0;
     u32 i;
+    if (M->kind == MK_UNK && peekb(0xFFFFE) == 0xF8) {   /* 750 family by board (INT 15h C0h submodel), any BIOS revision */
+        struct regs r = {0};
+        r.eax = 0xC000; bios_int(0x15, &r);
+        if (!(r.flags & 1)) {
+            u8 sub = peekb(((u32)r.es << 4) + (r.ebx & 0xFFFF) + 3);
+            m750 = sub == 0x61 ? 1 : sub == 0x62 ? 2 : 0;    /* 61: 750/750C/750P (486SL), 62: 750Ce */
+        }
+    }
     if (!lba) { message("This floppy has no OLDBIOS.BIN.", "Rebuild the test disk."); return; }
-    if ((M->kind == MK_UNK && !m750) || peekb(0xFFFFE) != M->model) {
+    if ((M->kind == MK_UNK && !m750) || peekb(0xFFFFE) != (m750 ? 0xF8 : M->model)) {
         message("Dumping is not supported on this model.", "Known: 750 family, 755C/Cs, 355/360, 512 KB models.");
         return;
     }

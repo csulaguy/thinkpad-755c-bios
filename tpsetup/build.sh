@@ -23,7 +23,7 @@ gcc $CF -c crt0_rom.S -o out/crt0_rom.o
 gcc $CF -c bios.S -o out/bios.o
 gcc $CF -c lh5dec.c -o out/lh5dec.o
 gcc $CF -c flash750.S -o out/flash750.o
-for v in rom floppy ${ROMCE:+romce} $([ -f "$IBM/000E000_e1.bin" ] && echo mini); do
+for v in rom floppy ${ROMCE:+romce}; do
   D="-DBOOT_DELAY=${BOOT_DELAY:-5}"
   case $v in
     rom)    D="$D -DC_ONLY" ;;                 # 755C/355/360 ROM: CMOS settings only
@@ -47,8 +47,9 @@ if [ -f "$IBM/0014000_e1.bin" ]; then
 fi
 python3 -I mkblob.py out/tpsetup_floppy.elf out/tpsetup_floppy.bin "${FLOPPY_SETUP:-out/0015000_e1_fast.bin}" out/floppy_payload.bin "${FLOPPY_PN:-91G1533}"
 python3 -I mkfloppy.py out/fboot.bin out/floppy_payload.bin out/tpsetup.img ${DOSDIR:-$( [ -d "$IBM/dos" ] && echo "$IBM/dos")}
-# 750/750C/750P: small ROM build (6.7 KB free in its flash), with the 750's own Easy-Setup (delays removed)
+# 750/750C/750P: the same ROM build, with the 750's own Easy-Setup (delays removed). It fits only with the SMM module
+# packed (fl1c.py --smm, make750.sh); without that use MINI (-DMINI, boot summary + menu, ~4 KB)
 if [ -f "$IBM/000E000_e1.bin" ]; then
   python3 -I ../tools/patch_fastsetup.py "$IBM/000E000_e1.bin" out/000E000_e1_fast.bin >/dev/null
-  python3 -I mkblob.py out/tpsetup_mini.elf out/tpsetup_mini.bin out/000E000_e1_fast.bin out/setup_750.bin 91G1719
+  python3 -I mkblob.py out/tpsetup_rom.elf out/tpsetup_rom.bin out/000E000_e1_fast.bin out/setup_750.bin 91G1719
 fi

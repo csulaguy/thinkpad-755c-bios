@@ -31,9 +31,16 @@ both our BIOSes. Flashed successfully on a 755C and on a 360CSE.
   no-battery flasher.
 
 ## Unreleased (built, not yet tested on hardware)
-- **750/750C/750P (BIOS 91G1719): first modified BIOS, not yet flashed.** The 750 has only 6.7 KB free in its flash,
-  so it gets a small ROM build: boot summary screen with countdown, F1 and POST errors go to IBM's own 750 Easy-Setup
-  with the animation delays removed, new BIOS date. `tools/make750.sh`. IBM's 750 decoder unpacks it byte for byte (QEMU).
+- **750/750C/750P (BIOS 91G1719)**, built from IBM's last 750 BIOS (03/13/96); works on any 750 whatever revision it
+  has now (the original is 59G3970, 12/20/93). Details: docs/750.md.
+  - Boot summary screen, F1 menu, POST errors to Easy-Setup, the 750's Easy-Setup without animation delays.
+    Confirmed on a 750.
+  - The 750's 50 KB SMM (power management) module, which IBM stored uncompressed, is packed with lh5 and unpacked into
+    SMRAM at POST by IBM's own decoder (`fl1c.py --smm`): 16.9 KB freed, room for the full tpsetup. Confirmed on a 750
+    (POST, power management, suspend/resume).
+  - Fixed: the countdown froze on the 750 (its setup launcher leaves interrupts off). Confirmed on a 750.
+  - Advanced Setup for the 750: display, screen expansion, keyboard repeat, volume, parallel port, TrackPoint,
+    speaker indicator, audio IRQ, with the 750's two CMOS checksums (writes match PS2.EXE's bytes). Not yet flashed.
 - tpsetup floppy: DUMP BIOS TO FLOPPY works on the 750 family (checked on a 750 with the original 59G3970 BIOS).
 
 - **No-battery flasher for the 355/360:** the 360 goes through a second copy of IBM's battery check, which the

@@ -1,7 +1,8 @@
 # thinkpad-755c-bios
 
 Custom BIOS work for the IBM ThinkPad 755C/755Cs (BIOS 91G1533). The 355/360 (91G1534) uses the same
-flash format and is partly supported.
+flash format and is supported too, and so is the 750/750C/750P (91G1719, work in progress: see
+[docs/750.md](docs/750.md)).
 
 The main piece is **tpsetup**, a text-mode BIOS setup in the style of a 486-era AMI BIOS. It goes into
 the BIOS flash in place of IBM's setup entry point, and keeps IBM's graphical Easy-Setup inside it. Also
@@ -56,6 +57,13 @@ installed.
   and a power cut halfway through the flash bricks the machine. There's no boot block to recover from.
 - The flasher still refuses to run if power management is disabled.
 - `make755c.sh` applies the patch to every diskette it builds (`NOBATTERY=0` keeps IBM's original).
+
+### 750/750C/750P (BIOS 91G1719)
+
+No release image yet: the full build (tpsetup with the 750's Advanced Setup) is waiting for its hardware test. What
+is already confirmed on a real 750: the boot summary screen and countdown, the F1 menu, the fast Easy-Setup, and the
+packed SMM module that makes room for tpsetup. How the 750's BIOS differs, and every change made to it, is in
+[docs/750.md](docs/750.md). Build it yourself with `tools/make750.sh`.
 
 ## Status (2026-12-19)
 
@@ -118,6 +126,7 @@ the flasher warns about a "downlevel" BIOS. You can still go ahead after that wa
 | `tools/lh5.py` | LHA -lh5- codec. The encoder uses optimal parsing and comes out about 6% smaller than IBM's |
 | `tools/fl1c.py` | 755C/355/360 images: check, unpack, pack (replace Easy-Setup, move modules, set date, POST hooks, fix sums) |
 | `tools/patch_fastsetup.py` | removes Easy-Setup's animation delays |
+| `tools/make750.sh` | 750/750C/750P flash diskette: tpsetup in ROM, SMM module packed (`fl1c.py --smm`) |
 | `tools/patch_nobattery.py` | lets IBM's 755C/355/360 flasher run without a charged battery pack |
 | `tools/unexepack.py` | unpacks EXEPACK-compressed DOS programs such as IBM's flasher, to read them |
 | `tpsetup/` | the setup program (C and assembly, 16-bit real mode) |

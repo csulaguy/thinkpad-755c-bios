@@ -111,8 +111,9 @@ static void sfmt(char *o, const char *f, const u32 *a) {
 /* which ThinkPad: picked by the BIOS part number at F000:0000.
  * kind: MK_CE = 512 KB-chip models (91G2006, window sel 3 -> 00000 .. 0 -> 60000, chipset idx 20Fh too);
  *       MK_C  = 755C and 355/360 (256 KB chip, sel 0 -> 00000, sel 1 -> 20000, idx 200h only, as their BIOS does);
- *       MK_UNK = 750 family and anything else (other chipset: no flash access). */
-enum { MK_UNK, MK_CE, MK_C };
+ *       MK_SL  = 750/750C/750P (486SL): CMOS settings like the 755C, own map and second checksum (see v_read);
+ *       MK_UNK = anything else (750Ce: no settings yet). */
+enum { MK_UNK, MK_CE, MK_C, MK_SL };
 #ifndef NAME_91G2006
 #define NAME_91G2006 "91G2006"      /* name of the 512 KB-chip model, set by the build that supports it */
 #endif
@@ -121,8 +122,8 @@ static const struct machine machines[] = {
     { "91G2006", NAME_91G2006,     MK_CE,  0xFC, 1 },
     { "91G1533", "755C/755Cs",     MK_C,   0xF8, 1 },
     { "91G1534", "355/360",        MK_C,   0xF8, 1 },   /* CMOS map = 755C's, checked with PS2 on a 360CSE */
-    { "91G1719", "750/750C/750P",  MK_UNK, 0xF8, 0 },
-    { "59G3970", "750/750C/750P",  MK_UNK, 0xF8, 0 },   /* the 750's original 12/20/93 BIOS, same board */   /* MK_UNK: no settings; the floppy can dump the flash */
+    { "91G1719", "750/750C/750P",  MK_SL,  0xF8, 1 },   /* CMOS map from PS2.EXE on a 750 (59G3970) */
+    { "59G3970", "750/750C/750P",  MK_SL,  0xF8, 1 },   /* the 750's original 12/20/93 BIOS, same board and map */
     { "91G1720", "750Ce",          MK_UNK, 0xF8, 0 },
     { 0,         "(unknown model)", MK_UNK, 0, 0 },
 };
@@ -130,7 +131,7 @@ static const struct machine *M = &machines[0];
 static int same_pn(const char *a, const char *b) { int i; for (i = 0; i < 7; i++) if (a[i] != b[i]) return 0; return 1; }
 static int is_360(void) { return M->pn && same_pn(M->pn, "91G1534"); }
 static int c_sums_ok = 1;   /* 755C/360: both CMOS checksums matched our formulas at start-up */
-static int settings_ro(void) { return !M->rw || (M->kind == MK_C && !c_sums_ok); }
+static int settings_ro(void) { return !M->rw || ((M->kind == MK_C || M->kind == MK_SL) && !c_sums_ok); }
 
 /* ---------------------------------------------------------------- CPU */
 static int cpu_is_486(void) {
@@ -280,7 +281,7 @@ static u16 smi_port;
 static int smi_dead;          /* stays busy every time: stop asking (else startup crawls) */
 static int sm(struct smreq *r, u16 bx) {
     int i, ah = 0x86;
-    if (M->kind == MK_UNK) return 0x86;  /* unknown machine: never poke a port we are not sure of */
+    if (M->kind == MK_UNK || M->kind == MK_SL) return 0x86;  /* unknown machine, or the 750 (no SMAPI): no port pokes */
     /* MK_CE models: SMI port from CMOS 7E/7Fh. 755C and 360: their POST fixes the SMI trap at 15EEh
        (chipset idx 103h, F000:0E1F in 91G1533) and PS2.EXE calls 15EEh directly; CMOS 7E/7Fh means something else there */
     if (!smi_port) smi_port = M->kind == MK_C ? 0x15EE : (cmos_read(0x7E) | (cmos_read(0x7F) << 8));
@@ -459,15 +460,31 @@ static int timer_get(u16 bx, int battery, int si) {
 /* ---- 755C/360: settings live in CMOS, guarded by two checksums (found on a 755C, see docs/755c.md):
  *  32h/33h = CRC-16/CCITT (poly 1021h, init FFFFh) over 10h-31h, high byte at 32h
  *  40h     = makes the 8-bit sum of 40h-63h zero */
-static u16 c_crc(void) {
+static u16 crc_cmos(int lo, int hi) {
     u16 c = 0xFFFF; int i, b;
-    for (i = 0x10; i <= 0x31; i++) {
+    for (i = lo; i <= hi; i++) {
         c ^= (u16)cmos_read(i) << 8;
         for (b = 0; b < 8; b++) c = (c & 0x8000) ? (c << 1) ^ 0x1021 : c << 1;
     }
     return c;
 }
+static u16 c_crc(void) { return crc_cmos(0x10, 0x31); }
+/* 750 (MK_SL): 32h/33h as above; 40h/41h = the same CRC over 42h-5Ch, high byte at 40h (no 8-bit sum). Both
+ * formulas checked against 8 CMOS states PS2.EXE wrote on a 750 */
+static u16 v_crc(void) { return crc_cmos(0x42, 0x5C); }
 static u8 c_sum(void) { u8 s = 0; int i; for (i = 0x41; i <= 0x63; i++) s += cmos_read(i); return -s; }
+static int v_check(void) {
+#ifdef FAKE_MACHINE   /* QEMU keeps the century in 32h (see c_check) */
+    return (c_crc() & 0xFF) == cmos_read(0x33) && v_crc() == ((cmos_read(0x40) << 8) | cmos_read(0x41));
+#else
+    return c_crc() == ((cmos_read(0x32) << 8) | cmos_read(0x33)) && v_crc() == ((cmos_read(0x40) << 8) | cmos_read(0x41));
+#endif
+}
+static void v_fix(void) {
+    u16 c = c_crc(), v;
+    cmos_write(0x32, c >> 8); cmos_write(0x33, c & 0xFF);
+    v = v_crc(); cmos_write(0x40, v >> 8); cmos_write(0x41, v & 0xFF);
+}
 #ifdef FAKE_MACHINE   /* QEMU's BIOS keeps the century in 32h: compare only the CRC's low byte there */
 static int c_check(void) { return (c_crc() & 0xFF) == cmos_read(0x33) && c_sum() == cmos_read(0x40); }
 #else
@@ -485,7 +502,7 @@ static int c_bit(u8 reg, u8 mask) { return (cmos_read(reg) & mask) != 0; }
  * checksums, reads 00 on a real 755C, and no IBM code (POST, runtime, Easy-Setup, flasher) names it. Anything else
  * there (00 = never set) falls back to the build's default. */
 static int boot_delay(void) {
-    u8 c = cmos_read(0x76);
+    u8 c = M->kind == MK_SL ? 0 : cmos_read(0x76);   /* the 750 uses 76h itself (32h there) */
     int t = c & 0x1F;
     if ((c & 0xE0) == 0x80 && t >= 2 && t <= 30) return t;
     return BOOT_DELAY < 1 ? 1 : BOOT_DELAY > 60 ? 60 : BOOT_DELAY;
@@ -522,7 +539,8 @@ static int c_read(int id) {
     case S_RI: return (cmos_read(0x43) & 7) == 0;
     case S_LBAT: return c_bit(0x42, 8);
     case S_C_DDC: return !c_bit(0x47, 2);
-    case S_C_SUMT: { int i, s = boot_delay(); for (i = 0; i < 6 && sumt_s[i] < s; i++) ; return i; }
+    case S_C_SUMT: if (M->kind != MK_C) return -1;
+        { int i, s = boot_delay(); for (i = 0; i < 6 && sumt_s[i] < s; i++) ; return i; }
     case S_C_PROF: return 0;
     case S_C_PSPD: return c_read(S_C_SPD3) < 0 ? -1 : 0;
     case S_C_PSUS: case S_C_PLCD: case S_C_PHDD: return c_read(S_C_HDD3) < 0 ? -1 : 0;
@@ -564,14 +582,54 @@ static int c_write(int id) {
     return c_check() ? 0 : 0x90;
 }
 
+/* 750/750C/750P (MK_SL): CMOS map from PS2.EXE on a 750 (every command, CMOS dumped after each, 12/19/2026).
+ *  70h bits 1/2 CRT/LCD, bits 5-6 screen expansion (as the 755C); 72h: PS2 sets it to 01 when the display changes
+ *  13h bit 4 keyboard repeat fast (under 32h/33h)                74h bits 0-4 speaker volume (as 755C 6Dh)
+ *  49h bit 3 speaker indicator off, bit 4 audio IRQ 10 (0 = 5)   5Ah bits 0-1 parallel port 0 off / 1-3 = LPT1-3,
+ *  5Bh bit 0 TrackPoint off                                          bit 2 bi-directional (no EPP)
+ *  Speed, timers, standby, ring resume, low battery, beeps, serial and audio on/off changed no CMOS byte. */
+static int v_read(int id) {
+    u8 c;
+    switch (id) {
+    case S_DISP: case S_C_VEXP: case S_C_KRATE: return c_read(id);
+    case S_C_VOL: c = cmos_read(0x74) & 0x1F; c = (c * 10 + 15) / 31; return c > 10 ? 10 : c;
+    case S_LPT_EN: return (cmos_read(0x5A) & 3) != 0;
+    case S_LPT_ADDR: c = cmos_read(0x5A) & 3; return c ? c - 1 : 0;
+    case S_LPT_MODE: return c_bit(0x5A, 4);
+    case S_C_TPOINT: return !c_bit(0x5B, 1);
+    case S_C_SLED: return !c_bit(0x49, 8);
+    case S_C_AIRQ: return c_bit(0x49, 0x10);       /* list index 0 = IRQ 5, 1 = IRQ 10 */
+    }
+    return -1;
+}
+static int v_write(int id) {
+    int v = val[id];
+    switch (id) {
+    case S_DISP: if (v != orig[id]) cmos_write(0x72, 1);   /* what PS2 SCreen does */
+        c_rmw(0x70, 6, v == 0 ? 4 : v == 1 ? 2 : 6); break;
+    case S_C_VEXP: c_rmw(0x70, 0x60, v ? 0x60 : 0); break;
+    case S_C_KRATE: c_rmw(0x13, 0x10, v ? 0x10 : 0); break;
+    case S_C_VOL: c_rmw(0x74, 0x1F, (v * 31 + 5) / 10); break;
+    case S_LPT_EN: case S_LPT_ADDR: case S_LPT_MODE:
+        c_rmw(0x5A, 7, (val[S_LPT_EN] ? val[S_LPT_ADDR] + 1 : 0) | (val[S_LPT_MODE] ? 4 : 0)); break;
+    case S_C_TPOINT: c_rmw(0x5B, 1, v ? 0 : 1); break;
+    case S_C_SLED: c_rmw(0x49, 8, v ? 0 : 8); break;
+    case S_C_AIRQ: c_rmw(0x49, 0x10, v ? 0x10 : 0); break;
+    default: return 0x86;
+    }
+    v_fix();
+    return v_check() ? 0 : 0x90;
+}
+
 /* read one setting from the BIOS: returns -1 if the BIOS refuses (not available) */
 static int read_setting(int id) {
 #ifdef C_ONLY
-    return M->kind == MK_C ? c_read(id) : -1;
+    return M->kind == MK_C ? c_read(id) : M->kind == MK_SL ? v_read(id) : -1;
 }
 #else
     struct smreq r;
     if (M->kind == MK_C) return c_read(id);
+    if (M->kind == MK_SL) return v_read(id);
     if (id >= S_C_VEXP) return -1;
     switch (id) {
     case S_PM_AC: case S_PM_BAT:
@@ -625,12 +683,13 @@ static int timer_set(u16 bx, int battery, int si, int v) {
 /* write one setting: read-modify-write of the BIOS's own reply, like PS2.EXE. Returns AH. */
 static int write_setting(int id) {
 #ifdef C_ONLY
-    return M->kind == MK_C ? c_write(id) : -1;
+    return M->kind == MK_C ? c_write(id) : M->kind == MK_SL ? v_write(id) : -1;
 }
 #else
     struct smreq r;
     int v = val[id], e;
     if (M->kind == MK_C) return c_write(id);
+    if (M->kind == MK_SL) return v_write(id);
     switch (id) {
     case S_PM_AC: case S_PM_BAT:
         if ((e = smget(&r, 0x2200, 0))) return e;
@@ -738,9 +797,19 @@ static void load_settings(void) {
         static const u8 c755[] = { 0x40, 0x00, 0x00, 0x00, 0x03, 0x80, 0x02, 0x00, 0x8C, 0x08, 0x44, 0x01, 0x00, 0x15, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x99, 0x30, 0x4E, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xEC, 0xB2, 0x10, 0x00, 0x8C, 0x20, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x94, 0x44, 0x00, 0x40, 0x02, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0xFF, 0xFF, 0xFF, 0x03, 0x04, 0x05, 0x03, 0x50, 0x28, 0x0C, 0x00, 0xF0, 0x14, 0x0C, 0x00, 0xFF, 0xFF, 0xFF, 0x00, 0xF0, 0x3C, 0x14, 0x00, 0xFF, 0xFF, 0xFF, 0xFF, 0x1F, 0x00, 0x00, 0x00, 0x00, 0x1F, 0x32, 0x32, 0x7F, 0x50, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00, 0x00, 0x10, 0x00 };
         static int seeded; int i;
         if (!seeded && M->kind == MK_C && !c_check()) { seeded = 1; for (i = 0; i < 0x70; i++) cmos_write(0x10 + i, c755[i]); }
+        /* 750: CMOS 10h-7Fh of a real 750 (59G3970) after the PS2 run (tpsetup LOG.TXT, 12/19/2026) */
+        static const u8 c750[] = { 0x40, 0x00, 0x00, 0x00, 0x03, 0x80, 0x02, 0xC0, 0x0C, 0xFC, 0x00, 0x40, 0x00, 0x00, 0x00, 0x00,
+            0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+            0x00, 0x00, 0xC4, 0x58, 0x10, 0xC0, 0x0C, 0x19, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+            0xC5, 0xAF, 0x1A, 0x02, 0x06, 0x01, 0x82, 0x15, 0x05, 0x89, 0x30, 0x4E, 0x80, 0x00, 0x00, 0x00,
+            0x81, 0xE0, 0x03, 0x81, 0xE2, 0x03, 0x58, 0x00, 0x01, 0x00, 0x04, 0x00, 0x00, 0x00, 0x00, 0x00,
+            0x03, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+            0x7F, 0x50, 0x01, 0x00, 0x1F, 0x02, 0x32, 0x32, 0x00, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 };
+        if (!seeded && M->kind == MK_SL && !v_check()) { seeded = 1; for (i = 0; i < 0x70; i++) cmos_write(0x10 + i, c750[i]); }
     }
 #endif
     if (M->kind == MK_C) c_sums_ok = c_check();
+    if (M->kind == MK_SL) c_sums_ok = v_check();
     nvis = 0;
     for (i = 0; i < NSET; i++) {
         int id = set[i].id, v;
@@ -924,9 +993,12 @@ static void edit_datetime(int time) {
 /* ---------------------------------------------------------------- advanced setup page */
 #define LIST_Y0 4
 #define LIST_ROWS 17
-/* options a list really has on this machine: the 360's parallel port has no EPP (PS2 refuses epp2) */
+/* options a list really has on this machine: the 360's and 750's parallel port has no EPP (PS2 refuses epp2);
+ * the 750's audio IRQ is 5 or 10 only */
 static int lpt_modes(const struct setting *s) {
-    return s->id == S_LPT_MODE && is_360() ? 2 : s->nopt;
+    if (s->id == S_LPT_MODE && (is_360() || M->kind == MK_SL)) return 2;
+    if (s->id == S_C_AIRQ && M->kind == MK_SL) return 2;
+    return s->nopt;
 }
 static void value_text(char *b, const struct setting *s) {
     if (s->kind == K_DATE || s->kind == K_TIME) {
@@ -1401,7 +1473,7 @@ static void dump_bios(void) {
     int w, bad = 0, err = 0, ce = M->kind == MK_CE;
     int m750 = 0;
     u32 i;
-    if (M->kind == MK_UNK && peekb(0xFFFFE) == 0xF8) {   /* 750 family by board (INT 15h C0h submodel), any BIOS revision */
+    if ((M->kind == MK_UNK || M->kind == MK_SL) && peekb(0xFFFFE) == 0xF8) {   /* 750 family by board (INT 15h C0h submodel), any BIOS revision */
         struct regs r = {0};
         r.eax = 0xC000; bios_int(0x15, &r);
         if (!(r.flags & 1)) {
@@ -1410,7 +1482,7 @@ static void dump_bios(void) {
         }
     }
     if (!lba) { message("This floppy has no OLDBIOS.BIN.", "Rebuild the test disk."); return; }
-    if ((M->kind == MK_UNK && !m750) || peekb(0xFFFFE) != (m750 ? 0xF8 : M->model)) {
+    if (((M->kind == MK_UNK || M->kind == MK_SL) && !m750) || peekb(0xFFFFE) != (m750 ? 0xF8 : M->model)) {
         message("Dumping is not supported on this model.", "Known: 750 family, 755C/Cs, 355/360, 512 KB models.");
         return;
     }
@@ -1538,6 +1610,9 @@ static void build_log(void) {
         LOGF("%04x %04x -> %02x  %08x %08x %08x %08x %08x\r\n", (u32)probe[i][0], (u32)probe[i][1], (u32)ah,
              q.ebx, q.ecx, q.edx, q.esi, q.edi);
     }
+    if (M->kind == MK_SL) LOGF("\r\n750 CMOS checksums: CRC 32/33h %04x (computed %04x), CRC 40/41h %04x (computed %04x) -> %s\r\n",
+        (cmos_read(0x32) << 8) | cmos_read(0x33), (u32)c_crc(), (cmos_read(0x40) << 8) | cmos_read(0x41), (u32)v_crc(),
+        (u32)(v_check() ? "OK, settings writable" : "MISMATCH, settings view-only"));
     if (M->kind == MK_C) LOGF("\r\n755C CMOS checksums: CRC 32/33h %04x (computed %04x), sum 40h %02x (computed %02x) -> %s\r\n",
         (cmos_read(0x32) << 8) | cmos_read(0x33), (u32)c_crc(), cmos_read(0x40), (u32)c_sum(), (u32)(c_check() ? "OK, settings writable" : "MISMATCH, settings view-only"));
     lput("\r\nSettings as tpsetup reads them\r\n");

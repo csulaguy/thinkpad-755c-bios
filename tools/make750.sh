@@ -1,7 +1,8 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-2.0-only
 # Build a 750/750C/750P flash diskette (IBM BIOS 91G1719) with tpsetup in ROM (F1). SETUP=none: date only.
-# Small ROM build (tpsetup MINI: boot summary, F1 and POST errors -> IBM Easy-Setup without delays), POST hooks.
+# Full tpsetup ROM build (as the 755C) with the 750's Easy-Setup without delays, POST hooks. Room comes from packing
+# the SMM module with lh5 (fl1c.py --smm, see docs/750.md); IBM's decoder unpacks it into SMRAM.
 #   make750.sh STOCK.FL1 SYTPS143.IMG MM/DD/YY OUT.img
 # STOCK.FL1    IBM's $000E000.FL1 (91G1719, 03/13/96), from your own sytps143 diskette
 # SYTPS143.IMG IBM's BIOS update diskette image (the flasher, UPDTFLSH.EXE, stays IBM's)
@@ -13,7 +14,7 @@ T=$(dirname "$0")
 [ $# -eq 4 ] || { sed -n 3,8p "$0"; exit 1; }
 S=${SETUP:-$T/../tpsetup/out/setup_750.bin}
 if [ "$S" = none ]; then python3 -I "$T/fl1c.py" pack "$1" "$4.FL1" --date "$3"
-else python3 -I "$T/fl1c.py" pack "$1" "$4.FL1" --setup "$S" --date "$3" --hook; fi
+else python3 -I "$T/fl1c.py" pack "$1" "$4.FL1" --setup "$S" --date "$3" --hook --smm; fi
 cp "$2" "$4"
 MTOOLS_SKIP_CHECK=1 mcopy -o -i "$4" "$4.FL1" '::$000E000.FL1'
 MTOOLS_SKIP_CHECK=1 mcopy -n -i "$4" '::$000E000.FL1' "$4.chk"

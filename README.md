@@ -119,7 +119,10 @@ BIOS date). IBM and ThinkPad are trademarks of IBM, and ThinkPad is now a tradem
 is not affiliated with, endorsed by or supported by IBM or Lenovo.
 
 Everything here is provided as is, with no warranty of any kind. Flashing a BIOS can make a machine
-unbootable. You use these files at your own risk.
+unbootable. You use these files at your own risk. **The author is not responsible if you brick your machine.**
+Every image in `releases/` was flashed and tested successfully on the author's own hardware before it was
+published. That doesn't guarantee it works on yours: check the SHA-256, keep a recovery disk, and only flash
+a machine that passes IBM's POST.
 
 ## License
 

@@ -22,6 +22,7 @@ nasm -f bin ../emu/fboot.asm -o out/fboot.bin
 gcc $CF -c crt0_rom.S -o out/crt0_rom.o
 gcc $CF -c bios.S -o out/bios.o
 gcc $CF -c lh5dec.c -o out/lh5dec.o
+gcc $CF -c flash750.S -o out/flash750.o
 for v in rom floppy ${ROMCE:+romce}; do
   D="-DBOOT_DELAY=${BOOT_DELAY:-5}"
   case $v in
@@ -29,7 +30,7 @@ for v in rom floppy ${ROMCE:+romce}; do
     floppy) D="$D -DFLOPPY $FLOPPY_CFLAGS" ;;  # every model
   esac
   gcc $CF $D -c main.c -o out/main_$v.o
-  ld -m elf_i386 -T link_rom.ld -nostdlib -o out/tpsetup_$v.elf out/crt0_rom.o out/main_$v.o out/lh5dec.o out/bios.o
+  ld -m elf_i386 -T link_rom.ld -nostdlib -o out/tpsetup_$v.elf out/crt0_rom.o out/main_$v.o out/lh5dec.o out/bios.o$([ $v = floppy ] && echo " out/flash750.o")
   objcopy -O binary -j .text -j .rodata -j .data out/tpsetup_$v.elf out/tpsetup_$v.bin
 done
 if [ ! -f "$IBM/0015000_e1.bin" ]; then

@@ -121,8 +121,8 @@ static const struct machine machines[] = {
     { "91G2006", NAME_91G2006,     MK_CE,  0xFC, 1 },
     { "91G1533", "755C/755Cs",     MK_C,   0xF8, 1 },
     { "91G1534", "355/360",        MK_C,   0xF8, 1 },   /* CMOS map = 755C's, checked with PS2 on a 360CSE */
-    { "91G1719", "750/750C/750P",  MK_UNK, 0, 0 },
-    { "91G1720", "750Ce",          MK_UNK, 0, 0 },
+    { "91G1719", "750/750C/750P",  MK_UNK, 0xF8, 0 },   /* MK_UNK: no settings; the floppy can dump the flash */
+    { "91G1720", "750Ce",          MK_UNK, 0xF8, 0 },
     { 0,         "(unknown model)", MK_UNK, 0, 0 },
 };
 static const struct machine *M = &machines[0];
@@ -1350,14 +1350,17 @@ static void dos_shell(void) {
                      "movw $0x7C00,%%sp\n\tsti\n\tljmp $0,$0x7C00" : : "d"((u16)drv) : "ax", "memory");
 }
 void flash_grab(u32 sel, u32 dst_lin, u32 ce_chipset);
+u32 flash_grab_sl(u32 sel, u32 dst_lin);       /* flash750.S: 750/750C/750P (486SL) */
+u32 flash_grab_750ce(u32 sel, u32 dst_lin);    /* flash750.S: 750Ce */
 #define DUMPBUF 0x60000u                 /* 128 KB, free before the OS loads */
 static void dump_bios(void) {
     u16 lba = peekw(0x7C49);
     int w, bad = 0, err = 0, ce = M->kind == MK_CE;
+    int m750 = M->pn && same_pn(M->pn, "91G1719") ? 1 : M->pn && same_pn(M->pn, "91G1720") ? 2 : 0;
     u32 i;
     if (!lba) { message("This floppy has no OLDBIOS.BIN.", "Rebuild the test disk."); return; }
-    if (M->kind == MK_UNK || peekb(0xFFFFE) != M->model) {
-        message("Dumping is not supported on this model yet.", "Known: 755C/Cs, 355/360 and the 512 KB models.");
+    if ((M->kind == MK_UNK && !m750) || peekb(0xFFFFE) != M->model) {
+        message("Dumping is not supported on this model.", "Known: 750 family, 755C/Cs, 355/360, 512 KB models.");
         return;
     }
     header("Dump BIOS flash to OLDBIOS.BIN");
@@ -1373,7 +1376,12 @@ static void dump_bios(void) {
         u32 sel = ce ? 3 - w : w, sum[2] = {0, 0};
         u32 off = ce ? (u32)w * 0x20000u : (u32)(w & 1) * 0x20000u;   /* chip address shown */
         LINE(9, 10 + w * 2, C->n, "sel %u  flash %05x-%05x  reading...              ", sel, off, off + 0x1FFFF);
-        flash_grab(sel, DUMPBUF, ce);
+        if (m750 == 1 && flash_grab_sl(sel & 1, DUMPBUF)) {
+            LINE(9, 10 + w * 2, C->hi, "sel %u  486SL registers would not unlock: nothing read", sel);
+            err = 1; break;
+        }
+        if (m750 == 2) flash_grab_750ce(sel & 1, DUMPBUF);
+        if (!m750) flash_grab(sel, DUMPBUF, ce);
         for (i = 0; i < 0x20000u; i++) sum[i >> 16] += peekb(DUMPBUF + i);
         LINE(9, 10 + w * 2, C->n, "sel %u  flash %05x-%05x  writing...              ", sel, off, off + 0x1FFFF);
         err = floppy_write_far(lba + w * 256, 256, DUMPBUF);

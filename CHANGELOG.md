@@ -12,6 +12,10 @@ New SHA-256s are in [releases/SHA256SUMS](releases/SHA256SUMS).
 
 ## Unreleased (built, not yet tested on hardware)
 
+- **355/360, 01/01/97:** tpsetup in ROM for the 360 (F1), built with `make360.sh`. The 360's CMOS map turned out
+  identical to the 755C's (checked with PS2 on a 360CSE), so its settings are writable; Speaker Indicator and EPP
+  are hidden because the 360 doesn't have them. No boot summary screen on the 360 yet.
+- **12/22/99:** the ROM build leaves out the other models' settings code: 2.9 KB free in the 755C ROM instead of 0.8 KB.
 - **12/21/99:**
   - Boot Summary Delay is a setup option again (Advanced Setup > Startup, 2-30 s), now stored in CMOS 76h.
     No IBM code uses that byte, and it's outside both checksums. Anything else in 76h means the default 5 s.

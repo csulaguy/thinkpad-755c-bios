@@ -117,13 +117,14 @@ struct machine { const char *pn, *name; int kind; u8 model, rw; };   /* model = 
 static const struct machine machines[] = {
     { "91G2006", NAME_91G2006,     MK_CE,  0xFC, 1 },
     { "91G1533", "755C/755Cs",     MK_C,   0xF8, 1 },
-    { "91G1534", "355/360",        MK_C,   0xF8, 0 },
+    { "91G1534", "355/360",        MK_C,   0xF8, 1 },   /* CMOS map = 755C's, checked with PS2 on a 360CSE */
     { "91G1719", "750/750C/750P",  MK_UNK, 0, 0 },
     { "91G1720", "750Ce",          MK_UNK, 0, 0 },
     { 0,         "(unknown model)", MK_UNK, 0, 0 },
 };
 static const struct machine *M = &machines[0];
 static int same_pn(const char *a, const char *b) { int i; for (i = 0; i < 7; i++) if (a[i] != b[i]) return 0; return 1; }
+static int is_360(void) { return M->pn && same_pn(M->pn, "91G1534"); }
 static int c_sums_ok = 1;   /* 755C/360: both CMOS checksums matched our formulas at start-up */
 static int settings_ro(void) { return !M->rw || (M->kind == MK_C && !c_sums_ok); }
 
@@ -314,13 +315,19 @@ enum {
     S_C_PROF, S_C_PSPD, S_C_PSUS, S_C_PLCD, S_C_PHDD,
     S_NONE
 };
+#ifndef C_ONLY
 static const char *const o_pm[] = { "High Performance", "Automatic", "Customized" };
+#endif
 static const char *const o_ed[] = { "Disabled", "Enabled" };
 static const char *const o_sh[] = { "Suspend", "Hibernation" };
+#ifndef C_ONLY
 static const char *const o_s2h[] = { "Disabled", "30 Min", "60 Min", "90 Min" };
+#endif
 static const char *const o_disp[] = { "LCD", "CRT", "LCD + CRT" };
+#ifndef C_ONLY
 static const char *const o_exp[] = { "Off", "Vertical", "Horiz + Vertical" };
 static const char *const o_bri[] = { "Economy", "Normal" };
+#endif
 static const char *const o_addr[] = { "3BCh LPT1 IRQ7", "378h LPT2 IRQ7", "278h LPT3 IRQ5" };
 static const char *const o_mode[] = { "Output only", "Bi-directional", "EPP" };
 static const char *const o_onoff[] = { "Off", "On" };
@@ -345,6 +352,7 @@ static const struct setting set[] = {
     { "Date (mm/dd/yyyy)", K_DATE, S_DATE, 0, 0, 0, "Press Enter to change the date. It is written to the clock at once." },
     { "Time (hh:mm:ss)", K_TIME, S_TIME, 0, 0, 0, "Press Enter to change the time. It is written to the clock at once." },
     HDR("Power Management"),
+#ifndef C_ONLY
     L("Power Mode on AC", S_PM_AC, o_pm, "High Performance and Automatic use IBM's fixed timers. Customized uses the timers below."),
     L("Power Mode on Battery", S_PM_BAT, o_pm, "Same choice for battery operation (PS2 PMode)."),
     M("Suspend Timer, AC", S_SUS_AC, 60, "Minutes idle before suspend (or hibernation, see Timer Action) in Customized mode. 0 = never."),
@@ -356,11 +364,16 @@ static const struct setting set[] = {
     M("Standby Timer, AC", S_STB_AC, 15, "Minutes idle before standby (disk off, screen off, CPU slowed). 0 = never."),
     M("Standby Timer, Battery", S_STB_BAT, 15, "Minutes idle before standby on battery. 0 = never."),
     L("Timer Action", S_TIMER, o_sh, "What the suspend timer does. Hibernation needs a hibernation file (PS2 HFILE)."),
+#endif
     L("Suspend When Lid Closed", S_COVER, o_ed, "Disabled = closing the lid never suspends the computer (PS2 Cover)."),
+#ifndef C_ONLY
     L("Power Switch Hibernates", S_HSW, o_ed, "Enabled = the power switch puts the computer into hibernation (PS2 HSWITCH)."),
+#endif
     L("Low Battery Action", S_LBAT, o_sh, "What happens when the battery runs low (PS2 LBattery)."),
+#ifndef C_ONLY
     L("Suspend to Hibernation", S_S2H, o_s2h, "Go from suspend to hibernation after this long. Needs a hibernation file (PS2 S2H)."),
     L("RediSafe Suspend", S_SAFE, o_ed, "Save memory to the hibernation file on every suspend. Needs a hibernation file (PS2 SAfe)."),
+#endif
     L("Resume on Modem Ring", S_RI, o_ed, "Wake from suspend on an incoming call (PS2 RI)."),
     L("Auto Standby", S_C_STBY, o_ed, "Go to standby (disk and screen off, CPU slowed) when the computer is idle (PS2 STandby)."),
     L("Power Profile", S_C_PROF, o_prof, "Pick the profile the four rows below show and change: AC, or battery High/Medium/Low (Fn+F11 picks the battery one)."),
@@ -386,19 +399,27 @@ static const struct setting set[] = {
     M("Hard Disk, Batt Low", S_C_HDD2, 20, "Minutes idle before the hard disk spins down, battery Low mode. 0 = never."),
     HDR("Display"),
     L("Display Device", S_DISP, o_disp, "Where video goes at power-on: internal LCD, external CRT, or both (PS2 SCreen)."),
+#ifndef C_ONLY
     L("Screen Expansion", S_EXP, o_exp, "Stretch text and low-resolution modes to fill the LCD. Read-only for now: set it in Easy-Setup."),
+#endif
     L("Screen Expansion ", S_C_VEXP, o_onoff, "Stretch text and low-resolution modes to fill the LCD (PS2 VEXPansion)."),
+#ifndef C_ONLY
     L("100x37 Text Mode (Mode 3)", S_MODE3X, o_onoff, "Use a 100 by 37 character DOS text mode. Some DOS programs do not like it (PS2 MODE3X)."),
     L("LCD Brightness", S_BRIGHT, o_bri, "Economy dims the backlight to save battery (PS2 BRightness)."),
+#endif
     HDR("Ports and Devices"),
     L("Parallel Port", S_LPT_EN, o_ed, "Turn the parallel port on or off (PS2 PARallel)."),
     L("Parallel Port Address", S_LPT_ADDR, o_addr, "I/O address and IRQ of the parallel port. EPP cannot be used at 3BCh."),
     L("Parallel Port Mode", S_LPT_MODE, o_mode, "Output only (SPP), bi-directional (PS/2) or EPP (no ECP on these machines). Takes effect after restart."),
     L("Serial Port", S_SER, o_ed, "Turn the serial port on or off (PS2 SErial)."),
+#ifndef C_ONLY
     L("Infrared Port", S_IR, o_ed, "Turn the infrared port on or off (PS2 IR)."),
     L("PC Card Slots", S_CARD, o_ed, "Power to the PC Card (PCMCIA) slots (PS2 CARD)."),
+#endif
     L("System Beeps", S_BEEP, o_ed, "Power management, warning and alarm beeps (PS2 BEEP)."),
+#ifndef C_ONLY
     L("Sticky Fn Key", S_FN, o_ed, "Use Fn without holding it down (PS2 FNSticky)."),
+#endif
     L("Low Battery Beeps", S_C_LOWB, o_ed, "Beep when the battery indicator turns orange (PS2 LOw)."),
     L("Speaker Indicator", S_C_SLED, o_ed, "Blink the speaker icon on the indicator panel when the speaker sounds (PS2 SLed)."),
     L("Speaker Volume", S_C_VOL, o_vol, "Speaker volume, 0 to 10. Fn+F5/F6 change it too (PS2 SVolume)."),
@@ -423,11 +444,13 @@ static void cmos_fix_checksum(void) {
     cmos_write(0x2F, sum & 0xFF);
 }
 
+#ifndef C_ONLY   /* 755C/360-only ROM builds: no 755CE SMAPI settings */
 static int timer_get(u16 bx, int battery, int si) {
     struct smreq r;
     if (smget(&r, bx, ((battery ? 2 : 1) << 8))) return -1;
     return si ? (int)(r.esi & 0xFF) : (int)(r.ecx & 0xFF);
 }
+#endif
 
 /* ---- 755C/360: settings live in CMOS, guarded by two checksums (found on a 755C, see docs/755c.md):
  *  32h/33h = CRC-16/CCITT (poly 1021h, init FFFFh) over 10h-31h, high byte at 32h
@@ -484,7 +507,8 @@ static int c_read(int id) {
     case S_BEEP: return !c_bit(0x48, 1);
     case S_C_LOWB: return !c_bit(0x48, 2);
     case S_C_STBY: return c_bit(0x46, 4);
-    case S_C_SLED: return !c_bit(0x24, 8);
+    case S_C_SLED: if (is_360()) return -1;   /* 360: PS2 has no SLed */
+        return !c_bit(0x24, 8);
     case S_C_KRATE: return c_bit(0x13, 0x10);
     case S_C_TPOINT: return !c_bit(0x20, 0x20);
     case S_C_AUDIO: return !c_bit(0x47, 4);
@@ -538,6 +562,10 @@ static int c_write(int id) {
 
 /* read one setting from the BIOS: returns -1 if the BIOS refuses (not available) */
 static int read_setting(int id) {
+#ifdef C_ONLY
+    return M->kind == MK_C ? c_read(id) : -1;
+}
+#else
     struct smreq r;
     if (M->kind == MK_C) return c_read(id);
     if (id >= S_C_VEXP) return -1;
@@ -577,7 +605,9 @@ static int read_setting(int id) {
     }
     return -1;
 }
+#endif
 
+#ifndef C_ONLY
 static int timer_set(u16 bx, int battery, int si, int v) {
     struct smreq r;
     int e = smget(&r, bx - 1 + 0, ((battery ? 2 : 1) << 8));   /* the get (bx-1) keeps the other fields */
@@ -586,9 +616,14 @@ static int timer_set(u16 bx, int battery, int si, int v) {
     if (si) r.esi = v & 0xFF;
     return sm(&r, bx);
 }
+#endif
 
 /* write one setting: read-modify-write of the BIOS's own reply, like PS2.EXE. Returns AH. */
 static int write_setting(int id) {
+#ifdef C_ONLY
+    return M->kind == MK_C ? c_write(id) : -1;
+}
+#else
     struct smreq r;
     int v = val[id], e;
     if (M->kind == MK_C) return c_write(id);
@@ -678,6 +713,7 @@ static int write_setting(int id) {
     }
     return 0x86;
 }
+#endif
 
 /* profile rows: the set[] index of the real per-mode setting they stand for (UI order AC, High, Medium, Low) */
 static int setidx(int id) { int i; for (i = 0; i < NSET; i++) if (set[i].id == id && set[i].kind != K_HDR) return i; return 0; }
@@ -884,6 +920,10 @@ static void edit_datetime(int time) {
 /* ---------------------------------------------------------------- advanced setup page */
 #define LIST_Y0 4
 #define LIST_ROWS 17
+/* options a list really has on this machine: the 360's parallel port has no EPP (PS2 refuses epp2) */
+static int lpt_modes(const struct setting *s) {
+    return s->id == S_LPT_MODE && is_360() ? 2 : s->nopt;
+}
 static void value_text(char *b, const struct setting *s) {
     if (s->kind == K_DATE || s->kind == K_TIME) {
         u32 v[6], cent; rtc_read(v, &cent);
@@ -937,7 +977,7 @@ static void change(int i, int d) {
         message("Settings are view-only on this model for now.", "Send LOG.TXT so they can be checked first.");
         return;
     }
-    if (s->kind == K_LIST) val[id] = (val[id] + s->nopt + d) % s->nopt;
+    if (s->kind == K_LIST) { int n = lpt_modes(s); val[id] = (val[id] + n + d) % n; }
     else if (s->kind == K_MIN) { val[id] += d; if (val[id] < 0) val[id] = s->max; if (val[id] > s->max) val[id] = 0; }
 }
 static void page_advanced(void) {
@@ -967,7 +1007,7 @@ static void page_advanced(void) {
             int y = 5;
             vstr(54, 4, "Available Options:", C->title);
             if (s->kind == K_LIST)
-                for (i = 0; i < s->nopt && y < 12; i++, y++) {
+                for (i = 0; i < lpt_modes(s) && y < 12; i++, y++) {
                     LINE(55, y, i == val[s->id] ? C->bar : C->n, "%c %-20s", (u32)(i == val[s->id] ? '\x10' : ' '), (u32)s->opt[i]);
                 }
             else if (s->kind == K_MIN) { LINE(55, y++, C->n, "Disabled, 1 - %u Min", (u32)s->max); }

@@ -53,8 +53,8 @@ New images go into `releases/` only after they have been flashed and checked on 
 | | 755C/755Cs (91G1533) | 355/360 (91G1534) |
 |---|---|---|
 | Unpack/repack flash image | done | done (same format as the 755C) |
-| tpsetup from a boot floppy | done, settings writable | view-only (CMOS map not verified) |
-| tpsetup in ROM (F1) | **flashed and working** | not yet |
+| tpsetup from a boot floppy | done, settings writable | done, settings writable (CMOS map checked with PS2 on a 360CSE) |
+| tpsetup in ROM (F1) | **flashed and working** | built (`make360.sh`), not yet flashed |
 | Easy-Setup without animation delays | **flashed and working** | not yet |
 | Flashing without a battery pack | **flashed and working** | same flasher, untested |
 | Boot summary screen with countdown | **flashed and working** (12/18/99 test build) | no |
@@ -90,8 +90,10 @@ Needs gcc (with `-m16`), binutils, nasm, python3 and mtools.
 ```sh
 mkdir ibm
 python3 tools/fl1c.py unpack '$0015000.FL1' ibm      # 755C/Cs, from sytps143 -> ibm/0015000_e1.bin
+python3 tools/fl1c.py unpack '$0014000.FL1' ibm      # 355/360, same diskette -> ibm/0014000_e1.bin
 tpsetup/build.sh                                     # tpsetup/out/: tpsetup.img (floppy), setup_755c.bin
 tools/make755c.sh '$0015000.FL1' sytps143.img 12/15/99 755cflash.img
+tools/make360.sh  '$0014000.FL1' sytps143.img 01/01/97 360flash.img   # needs ibm/0014000_e1.bin
 ```
 
 `make755c.sh` builds a 755C flash diskette. It replaces `$0015000.FL1` on IBM's own update diskette;

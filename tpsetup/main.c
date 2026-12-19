@@ -19,6 +19,9 @@ void tp_chain_ibm(void) __attribute__((noreturn));
 void tp_goto_7000(void) __attribute__((noreturn));
 void tp_boot_hdd(void) __attribute__((noreturn));
 
+#ifdef FLOPPY
+static int log_status = -99;          /* LOG.TXT write: 0 ok, -99 not tried, else BIOS error */
+#endif
 #define PAYLOAD_LIN 0x50000u
 #define IBM_LIN     0x10000u
 
@@ -1216,6 +1219,11 @@ static void main_menu(void) {
         vbox(2, 19, 77, 21, 0, C->n);
         vcenter(20, menu[sel].help, C->help);
         LINE(2, 23, C->dis, "Color scheme: %s", (u32)C->name);
+#ifdef FLOPPY
+        if (log_status == 0) vstr(44, 23, "LOG.TXT written to the floppy", C->dis);
+        else if (log_status == -99) vstr(44, 23, "LOG.TXT not written (not reached)", C->hi);
+        else LINE(44, 23, C->hi, "LOG.TXT NOT written: error %02x", (u32)(log_status & 0xFF));
+#endif
         keyline("ESC:Exit  \x18\x19:Sel  Enter:Select  F2/F3:Color  F10:Save & Restart");
         k = getkey();
         if ((k >> 8) == 0x48) sel = (sel + NMENU - 1) % NMENU;
@@ -1500,7 +1508,6 @@ static void build_log(void) {
  * Floppy build: every boot of the tpsetup floppy. ROM build: the BIOS calls us at the end of POST
  * (0:04F0 = "TPBS", see docs/755c.md) with F1 not pressed and no POST errors. */
 #ifdef FLOPPY
-static int log_status;
 #endif
 static void summary_box(void) {
     char b[40];

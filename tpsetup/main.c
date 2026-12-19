@@ -1188,6 +1188,47 @@ void save_and_restart(void) {
 
 /* ---------------------------------------------------------------- main menu */
 struct item { const char *name, *help; };
+#ifdef MINI
+static void summary_box(void);
+/* 750 ROM build: what works without Advanced Setup (its settings are not mapped yet) */
+static const struct item menu[] = {
+    { "EASY-SETUP",                 "IBM's graphical setup: configuration, date/time, password, startup, tests" },
+    { "SYSTEM INFORMATION",         "Processor, memory, hard disk geometry, ports" },
+    { "RESTART",                    "Restart the computer" },
+    { "EXIT AND CONTINUE BOOTING",  "Start the operating system" },
+};
+#define NMENU (int)(sizeof(menu) / sizeof(menu[0]))
+static void main_menu(void) {
+    int sel = 0;
+    for (;;) {
+        int i; u16 k;
+        header(0);
+        vbox(14, 3, 65, 5 + NMENU * 2, 1, C->n);
+        for (i = 0; i < NMENU; i++) {
+            vrect(16, 5 + i * 2, 63, 5 + i * 2, ' ', i == sel ? C->bar : C->n);
+            vcenter(5 + i * 2, menu[i].name, i == sel ? C->bar : C->hi);
+        }
+        vbox(2, 19, 77, 21, 0, C->n);
+        vcenter(20, menu[sel].help, C->help);
+        keyline("ESC:Exit  \x18\x19:Sel  Enter:Select");
+        k = getkey();
+        if ((k >> 8) == 0x48) sel = (sel + NMENU - 1) % NMENU;
+        else if ((k >> 8) == 0x50) sel = (sel + 1) % NMENU;
+        else if ((k & 0xFF) == 0x1B) { continue_boot(); return; }
+        else if ((k & 0xFF) == 0x0D) {
+            if (sel == 0) launch_ibm();
+            else if (sel == 1) {            /* the boot summary box: the full page does not fit in the 750's flash */
+                header("SYSTEM INFORMATION");
+                summary_box();
+                keyline("Press any key to return to the menu");
+                getkey();
+            }
+            else if (sel == 2) { if (confirm("Restart", 1)) restart(); }
+            else { continue_boot(); return; }
+        }
+    }
+}
+#else
 static const struct item menu[] = {
     { "EASY-SETUP",                 "IBM's graphical setup: configuration, date/time, password, startup, tests" },
     { "ADVANCED SETUP",             "Power management, display and ports: the settings IBM left to PS2.EXE" },
@@ -1259,6 +1300,7 @@ static void main_menu(void) {
         }
     }
 }
+#endif /* MINI */
 
 static u32 mem_bad = 0xFFFFFFFFu;   /* KB address of the first bad block, 0 = all OK, ~0 = not run */
 #ifdef FLOPPY
@@ -1744,6 +1786,7 @@ static int rom_boot_screen(void) {
 #endif
 
 void tp_main(void) {
+    __asm__ volatile("sti");   /* the 750's setup launcher (F000:7E64) leaves IF=0: no BIOS tick, no countdown */
     set_text_mode();
     bios_id();
 #ifdef FLOPPY
@@ -1751,12 +1794,17 @@ void tp_main(void) {
     load_settings();
     if (!summary_wait_f1()) tp_boot_hdd();
 #elif defined(MINI)
-    /* small ROM build (750 family): boot summary, then IBM's Easy-Setup for F1 and POST errors. No setup pages */
+    /* small ROM build (750 family): boot summary; F1 = menu without Advanced Setup; POST errors -> Easy-Setup */
     if (peekw(0x4F0) == ('T' | 'P' << 8) && peekw(0x4F2) == ('B' | 'S' << 8)) {
         pokew(0x4F0, 0); pokew(0x4F2, 0);
         if (!rom_boot_screen()) return;
+        set_text_mode();
+    } else {
+        read_post_errors();
+        if (nerr) launch_ibm();
     }
-    launch_ibm();
+    main_menu();
+    set_text_mode();
     return;
 #else
     if (peekw(0x4F0) == ('T' | 'P' << 8) && peekw(0x4F2) == ('B' | 'S' << 8)) {

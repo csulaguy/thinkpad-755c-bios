@@ -1214,6 +1214,32 @@ static void main_menu(void) {
 static u32 mem_bad = 0xFFFFFFFFu;   /* KB address of the first bad block, 0 = all OK, ~0 = not run */
 #ifdef FLOPPY
 /* ---------------------------------------------------------------- debug log -> LOG.TXT */
+static void lput(const char *t);
+/* keyboard: send cmd, collect up to 3 reply bytes by polling (IRQ1 masked so the BIOS doesn't eat them) */
+static int kbd_cmd(u8 cmd, u8 *rep) {
+    int n = 0; u32 t;
+    for (t = 0; t < 200000 && (inb(0x64) & 2); t++) ;
+    outb(0x60, cmd);
+    while (n < 3) {
+        for (t = 0; t < 400000 && !(inb(0x64) & 1); t++) ;
+        if (!(inb(0x64) & 1)) break;
+        rep[n++] = inb(0x60);
+    }
+    return n;
+}
+static void kbd_id_log(void) {
+    u8 m = inb(0x21), a[3], b[3]; int na, nb, i; char t[80], *o;
+    cli(); outb(0x21, m | 2); sti();
+    while (inb(0x64) & 1) inb(0x60);
+    na = kbd_cmd(0xF2, a);                         /* read ID: FA AB 83 / AB 84 ... */
+    nb = kbd_cmd(0xEC, b);                         /* IBM: keyboard layout ID, Easy-Setup's keyboard test uses it */
+    cli(); outb(0x21, m); sti();
+    o = t; SFMT(o, "\r\nKeyboard ID (F2):"); while (*o) o++;
+    for (i = 0; i < na; i++) { SFMT(o, " %02x", (u32)a[i]); while (*o) o++; }
+    SFMT(o, "   layout (ECh):"); while (*o) o++;
+    for (i = 0; i < nb; i++) { SFMT(o, " %02x", (u32)b[i]); while (*o) o++; }
+    SFMT(o, "\r\n"); lput(t);
+}
 #define LOGMAX 30000
 #define LOGBUF 0x80000u                  /* free RAM before the OS loads */
 static u32 logn;
@@ -1380,6 +1406,7 @@ static void build_log(void) {
     if (!(r.flags & 1)) lhex("INT 15h C0h configuration table", ((u32)r.es << 4) + (r.ebx & 0xFFFF), 16, 0);
     lhex("CMOS 00h-7Fh", 0, 128, 1);
     lhex("BIOS data area 0040:0000", 0x400, 256, 0);
+    kbd_id_log();
     {   u16 ebda = peekw(0x40E);
         LOGF("\r\nEBDA segment %04x\r\n", ebda);
         if (ebda) lhex("EBDA first 256 bytes", (u32)ebda << 4, 256, 0);

@@ -1,0 +1,18 @@
+# build output
+out/
+*.o
+__pycache__/
+# IBM's files never go in this repository: keep them here locally
+ibm/
+*.FL1
+*.fl1
+*.img
+*.exe
+*.EXE
+*.bin
+*.BIN
+*.ppm
+*.log
+
+# finished diskette images are published on purpose
+!images/*.img

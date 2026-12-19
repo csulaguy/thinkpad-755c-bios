@@ -1,0 +1,175 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-2.0-only
+"""755C/755Cs and 355/360 flash images (256 KB, see docs/755c.md).
+
+  fl1c.py check  IMAGE
+  fl1c.py unpack IMAGE OUTDIR    -> OUTDIR/<part>_e0.bin, _e1.bin (Easy-Setup), _e2.bin, decoded
+  fl1c.py pack  BASE.FL1 OUT.FL1 [--setup RAW_SETUP.bin] [--date MM/DD/YY] [--hook]
+  --hook: 755C only, run entry 1 at the end of every POST (tpsetup boot screen), see hook_755c()
+
+Layout: 00000 bank 0 (E000), 10000 bank 1 (F000), 20000 compressed area (window sel 1: E000 = 20000-2FFFF,
+F000 = 30000-3FFFF). Directory at 20000: three (far ptr, len) entries, the BIOS launcher (F000:8589) reads
+entry AH from it. Each entry: dd packed, dd unpacked, raw -lh5- stream; len = packed + 8.
+  entry 0 -> B000:0000, entry 1 = Easy-Setup -> 1000:0000 (F1), entry 2 -> 1000:0000.
+Every region (bank 0, bank 1, compressed 128K) sums to 00; the fix-up byte is the region's last byte.
+
+pack: replaces entry 1 with --setup (recompressed), moves entry 2 up behind it, zero-fills the rest,
+sets the BIOS date (all copies of the base image's date at F000:FFF5) and fixes the sums.
+IBM's part number, copyright strings and model bytes are never touched.
+"""
+import os, re, struct, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import lh5
+
+C0, CSZ = 0x20000, 0x20000
+
+
+def regions():
+    return ((0, 0x10000), (0x10000, 0x10000), (C0, CSZ))
+
+
+def sums(img):
+    return [sum(img[o:o + n]) & 0xFF for o, n in regions()]
+
+
+def fix_sums(img):
+    for o, n in regions():
+        img[o + n - 1] = 0
+        img[o + n - 1] = -sum(img[o:o + n]) & 0xFF
+
+
+def ptr2off(seg, off):
+    assert seg in (0xE000, 0xF000), hex(seg)
+    return (seg - 0xE000) * 16 + off
+
+
+def off2ptr(o):
+    return (0xE000, o) if o < 0x10000 else (0xF000, o - 0x10000)
+
+
+def directory(img):
+    ents = []
+    for i in range(3):
+        off, seg, ln = struct.unpack_from('<HHI', img, C0 + i * 8)
+        o = ptr2off(seg, off)
+        packed, unp = struct.unpack_from('<II', img, C0 + o)
+        assert ln == packed + 8, (i, ln, packed)
+        ents.append((o, ln, packed, unp))
+    return ents
+
+
+def check(path):
+    img = open(path, 'rb').read()
+    assert len(img) == 0x40000
+    print(img[:7].decode(), 'date', img[0x1FFF5:0x1FFFD].decode(), 'model', hex(img[0x1FFFE]))
+    for i, (o, ln, packed, unp) in enumerate(directory(img)):
+        print(f"entry {i}: {o:05x}-{o + ln:05x} packed {packed:#x} unpacked {unp:#x}")
+    print('sums', ' '.join(f'{s:02x}' for s in sums(img)))
+
+
+# ---- 755C (91G1533) POST hooks, bank 1 = F000. See docs/755c.md "boot screen".
+# F000:66F5 decides about setup at the end of POST (inside the bootstrap, after POST code 6Fh):
+#   6721  33 DB EB 42   xor bx,bx / jmp 6767   no F1, no errors -> boot      => call BOOTSTUB / ret
+#   6753  E8 2D 25      call 8C83              F1 or errors -> run entry 1   => call F1STUB
+# 8C83 ends in ljmp 1000:0000 and setup leaves with RETF, but 6753 is a near call: the stubs give it
+# a far frame (push cs). After setup, F1STUB undoes de0a (call dda5) and boots (bx=0) instead of
+# IBM's post-setup path. BOOTSTUB tells tpsetup "boot screen" with "TPBS" at 0:04F0 (BIOS ICA).
+HOOK_AT = 0xEBA0              # bank 1 padding before the fixed INT 13h entry at F000:EC59 (zeros)
+LAUNCH, DDA5 = 0x8C83, 0xDDA5
+
+
+def _rel(frm, to):
+    return ((to - frm) & 0xFFFF).to_bytes(2, 'little')
+
+
+def hook_755c(img):
+    b1 = 0x10000
+    assert img[0:7] == b'91G1533', "POST hooks are for the 755C BIOS (91G1533) only"
+    assert img[b1 + 0x6721:b1 + 0x6725] == bytes.fromhex('33dbeb42'), "6721 not as expected"
+    assert img[b1 + 0x6753:b1 + 0x6756] == bytes.fromhex('e82d25'), "6753 not as expected"
+    # all registers are kept: POST's BP points at its stack frame, and setup returns with DS=ES=1000
+    boot = bytearray(bytes.fromhex('601e0631c08ed8c706f0045450c706f204425 3'.replace(' ', '')))
+    boot += b'\x0e\xe8'; boot += _rel(HOOK_AT + len(boot) + 2, LAUNCH)
+    boot += bytes.fromhex('31c08ed8a3f004a3f204071f6131dbc3')   # clear TPBS, pop es/ds, popa, bx=0, ret
+    f1_at = HOOK_AT + len(boot)
+    f1 = bytearray(bytes.fromhex('601e060ee8')); f1 += _rel(f1_at + len(f1) + 2, LAUNCH)
+    f1 += bytes.fromhex('071f61e8'); f1 += _rel(f1_at + len(f1) + 2, DDA5)
+    f1 += bytes.fromhex('83c40231dbc3')                          # drop the return to 6756, bx=0 -> boot
+    stubs = boot + f1
+    assert not any(img[b1 + HOOK_AT - 16:b1 + HOOK_AT + len(stubs) + 16]), "hook area not free"
+    img[b1 + HOOK_AT:b1 + HOOK_AT + len(stubs)] = stubs
+    img[b1 + 0x6721:b1 + 0x6725] = b'\xe8' + _rel(0x6724, HOOK_AT) + b'\xc3'
+    img[b1 + 0x6753:b1 + 0x6756] = b'\xe8' + _rel(0x6756, f1_at)
+    print(f"POST hooks: boot screen F000:{HOOK_AT:04X}, F1/errors F000:{f1_at:04X} ({len(stubs)} bytes)")
+
+
+def unpack(path, outdir):
+    img = open(path, 'rb').read()
+    os.makedirs(outdir, exist_ok=True)
+    stem = os.path.basename(path).lstrip('$').split('.')[0]
+    for i, (o, ln, packed, unp) in enumerate(directory(img)):
+        raw = lh5.decode(img[C0 + o + 8:C0 + o + ln], unp)
+        out = os.path.join(outdir, f'{stem}_e{i}.bin')
+        open(out, 'wb').write(raw)
+        print(out, len(raw))
+
+
+def pack(base, out, setup=None, date=None, hook=False):
+    img = bytearray(open(base, 'rb').read())
+    assert len(img) == 0x40000 and sums(img) == [0, 0, 0], "base image is not a clean FL1"
+    ents = directory(img)
+    if setup is not None:
+        raw = open(setup, 'rb').read()
+        stream = lh5.encode(raw)
+        assert lh5.decode(stream, len(raw)) == raw
+        e0, e1, e2 = ents
+        blob2 = bytes(img[C0 + e2[0]:C0 + e2[0] + e2[1]])
+        o1 = e1[0]
+        o2 = (o1 + 8 + len(stream) + 15) & ~15
+        end = o2 + len(blob2)
+        assert end <= CSZ - 1, f"does not fit: ends at {end:#x}, {end - (CSZ - 1)} bytes too many"
+        area = img[C0:C0 + CSZ]
+        area[o1:] = bytes(CSZ - o1)
+        area[o1:o1 + 8] = struct.pack('<II', len(stream), len(raw))
+        area[o1 + 8:o1 + 8 + len(stream)] = stream
+        area[o2:end] = blob2
+        for i, (o, ln) in ((1, (o1, len(stream) + 8)), (2, (o2, len(blob2)))):
+            seg, off = off2ptr(o)
+            struct.pack_into('<HHI', area, i * 8, off, seg, ln)
+        img[C0:C0 + CSZ] = area
+        print(f"entry 1 (setup): {o1:05x}+{len(stream) + 8:#x}, entry 2 moved to {o2:05x}, "
+              f"free {CSZ - 1 - end} bytes")
+    if date is not None:
+        new = date.encode()
+        assert re.fullmatch(rb'(0[1-9]|1[0-2])/(0[1-9]|[12]\d|3[01])/\d\d', new), "date must be MM/DD/YY"
+        old = bytes(img[0x1FFF5:0x1FFFD])
+        sites = [m.start() for m in re.finditer(re.escape(old), bytes(img[:C0]))]
+        assert 0x1FFF5 in sites and len(sites) == 3, (old, [hex(s) for s in sites])
+        for s in sites:
+            img[s:s + 8] = new
+        print(f"date {old.decode()} -> {date} at {', '.join(f'{s:05x}' for s in sites)}")
+    if hook:
+        hook_755c(img)
+    fix_sums(img)
+    assert sums(img) == [0, 0, 0]
+    open(out, 'wb').write(img)
+    check(out)
+
+
+def main():
+    a = sys.argv[1:]
+    if a[:1] == ['check']:
+        check(a[1])
+    elif a[:1] == ['unpack']:
+        unpack(a[1], a[2])
+    elif a[:1] == ['pack']:
+        hook = '--hook' in a
+        a = [x for x in a if x != '--hook']
+        opts = dict(zip(a[3::2], a[4::2]))
+        pack(a[1], a[2], opts.get('--setup'), opts.get('--date'), hook)
+    else:
+        print(__doc__)
+
+
+if __name__ == '__main__':
+    main()

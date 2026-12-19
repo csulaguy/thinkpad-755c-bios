@@ -16,6 +16,7 @@ lognsec dw 0                    ; LOG.TXT sectors      (0:7C00+44h)
 drive   db 0                    ;                      (0:7C00+46h)
 cfglba  dw 0                    ; TPSETUP.CFG LBA      (0:7C00+47h)
 dumplba dw 0                    ; OLDBIOS.BIN LBA, 1024 sectors (0:7C00+49h)
+doslba  dw 0                    ; DOSBOOT.BIN LBA: IBM DOS boot sector to chain to, 0 = none (0:7C00+4Bh)
 main:   cli
         xor ax,ax
         mov ds,ax

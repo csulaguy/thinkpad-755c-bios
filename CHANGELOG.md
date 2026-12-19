@@ -12,7 +12,12 @@ New SHA-256s are in [releases/SHA256SUMS](releases/SHA256SUMS).
 
 ## Unreleased (built, not yet tested on hardware)
 
-- **12/19/99:** the boot summary waits a fixed time again (set when the ROM is built, default 5 s).
+- **12/21/99:**
+  - Boot Summary Delay is a setup option again (Advanced Setup > Startup, 2-30 s), now stored in CMOS 76h.
+    No IBM code uses that byte, and it's outside both checksums. Anything else in 76h means the default 5 s.
+  - The clock in Advanced Setup ticks every second.
+  - The summary screen lists the serial and parallel ports again (they came out blank).
+  - Test floppy: a PS2 COMMAND SHELL menu item boots IBM DOS from the same floppy and runs PS2.EXE.
 - **12/18/99 (test build, withdrawn):** a Boot Summary Delay option in Advanced Setup. Flashed, and the boot
   screen, the error handling and the no-battery flasher all worked. But the option stored its value in
   CMOS 7Dh, which IBM's BIOS uses itself: POST error 185 (it cleared after a restart), and the delay read

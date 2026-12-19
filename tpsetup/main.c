@@ -90,6 +90,7 @@ static void sfmt(char *o, const char *f, const u32 *a) {
           switch (*f++) {
           case 'u': case 'd': o = fmt_u(o, *a++, 10, w, pad); break;
           case 'x': o = fmt_u(o, *a++, 16, w, pad); break;
+          case 'X': { char *p0 = o; o = fmt_u(o, *a++, 16, w, pad); for (; p0 < o; p0++) if (*p0 >= 'a' && *p0 <= 'f') *p0 -= 32; break; }
           case 'c': *o++ = (char)*a++; break;
           case 's': { const char *s = (const char *)*a++; int n = 0;
                       if (!left) { int l = slen(s); while (l++ < w) *o++ = ' '; }
@@ -309,6 +310,7 @@ enum {
     S_C_SPD0, S_C_SPD1, S_C_SPD2, S_C_SPD3, S_C_HDD0, S_C_HDD1, S_C_HDD2, S_C_HDD3,
     S_C_LCD0, S_C_LCD1, S_C_LCD2, S_C_LCD3, S_C_SUS0, S_C_SUS1, S_C_SUS2, S_C_SUS3, S_C_DDC,
     /* not stored: the profile picker and four rows that show/edit the picked profile's S_C_SPDx/SUSx/LCDx/HDDx */
+    S_C_SUMT,      /* tpsetup's own: boot summary delay, CMOS 76h (see boot_delay) */
     S_C_PROF, S_C_PSPD, S_C_PSUS, S_C_PLCD, S_C_PHDD,
     S_NONE
 };
@@ -325,6 +327,8 @@ static const char *const o_onoff[] = { "Off", "On" };
 static const char *const o_spd[] = { "Fast", "Medium", "Slow" };
 static const char *const o_kr[] = { "Normal", "Fast" };
 static const char *const o_irq[] = { "IRQ 5", "IRQ 10", "IRQ 11", "IRQ 15", "Disabled" };
+static const char *const o_sumt[] = { "2 s", "3 s", "5 s", "10 s", "15 s", "20 s", "30 s" };
+static const u8 sumt_s[] = { 2, 3, 5, 10, 15, 20, 30 };
 static const char *const o_prof[] = { "AC", "Battery High", "Battery Medium", "Battery Low" };
 static const char *const o_vol[] = { "0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10" };
 
@@ -403,6 +407,8 @@ static const struct setting set[] = {
     L("Audio", S_C_AUDIO, o_ed, "Built-in audio on or off (PS2 AUdio)."),
     L("UltraBay Serial Device", S_C_DDC, o_ed, "Turn the serial device in the diskette drive bay (UltraBay) on or off (PS2 DDC)."),
     L("Audio IRQ", S_C_AIRQ, o_irq, "Interrupt for the built-in audio. IRQ 15 can conflict with the PC Card slots under OS/2."),
+    HDR("Startup"),
+    L("Boot Summary Delay", S_C_SUMT, o_sumt, "How long the summary screen at power-on waits for F1 (setup) before booting. Enter boots at once."),
 };
 #define NSET (int)(sizeof(set) / sizeof(set[0]))
 static int val[S_NONE], orig[S_NONE];
@@ -448,7 +454,15 @@ static int c_bit(u8 reg, u8 mask) { return (cmos_read(reg) & mask) != 0; }
 #ifndef BOOT_DELAY
 #define BOOT_DELAY 5
 #endif
-static int boot_delay(void) { return BOOT_DELAY < 1 ? 1 : BOOT_DELAY > 60 ? 60 : BOOT_DELAY; }
+/* setup's Boot Summary Delay: CMOS 76h, 10xsssss (bit 7 set, bits 5-6 clear, seconds 2-30). 76h is outside both
+ * checksums, reads 00 on a real 755C, and no IBM code (POST, runtime, Easy-Setup, flasher) names it. Anything else
+ * there (00 = never set) falls back to the build's default. */
+static int boot_delay(void) {
+    u8 c = cmos_read(0x76);
+    int t = c & 0x1F;
+    if ((c & 0xE0) == 0x80 && t >= 2 && t <= 30) return t;
+    return BOOT_DELAY < 1 ? 1 : BOOT_DELAY > 60 ? 60 : BOOT_DELAY;
+}
 static int c_read(int id) {
     u8 c;
     if (id >= S_C_SPD0 && id <= S_C_SPD3) { c = cmos_read(0x50 + id - S_C_SPD0); return c >= 3 && c <= 5 ? c - 3 : -1; }
@@ -480,6 +494,7 @@ static int c_read(int id) {
     case S_RI: return (cmos_read(0x43) & 7) == 0;
     case S_LBAT: return c_bit(0x42, 8);
     case S_C_DDC: return !c_bit(0x47, 2);
+    case S_C_SUMT: { int i, s = boot_delay(); for (i = 0; i < 6 && sumt_s[i] < s; i++) ; return i; }
     case S_C_PROF: return 0;
     case S_C_PSPD: return c_read(S_C_SPD3) < 0 ? -1 : 0;
     case S_C_PSUS: case S_C_PLCD: case S_C_PHDD: return c_read(S_C_HDD3) < 0 ? -1 : 0;
@@ -514,6 +529,7 @@ static int c_write(int id) {
     case S_RI: c_rmw(0x43, 7, v ? 0 : 7); break;
     case S_LBAT: c_rmw(0x42, 8, v ? 8 : 0); break;
     case S_C_DDC: c_rmw(0x47, 2, v ? 0 : 2); break;
+    case S_C_SUMT: cmos_write(0x76, 0x80 | sumt_s[v]); break;
     default: return 0x86;
     }
     c_fix();
@@ -877,6 +893,24 @@ static void value_text(char *b, const struct setting *s) {
     if (s->kind == K_MIN) { if (val[s->id]) SFMT(b, "%u Min", (u32)val[s->id]); else SFMT(b, "Disabled"); return; }
     SFMT(b, "%s", (u32)s->opt[val[s->id]]);
 }
+/* wait for a key; meanwhile redraw the visible Date/Time rows whenever the RTC second changes (like AMI/Award) */
+static u16 wait_key_clock(int top, int sel) {
+    u8 last = 0xFF; char b[24]; int row;
+    for (;;) {
+        u8 sec;
+        if (key_waiting()) return getkey();
+        if (cmos_read(0x0A) & 0x80) continue;           /* update in progress: values not stable */
+        sec = cmos_read(0x00);
+        if (sec == last) continue;
+        last = sec;
+        for (row = 0; row < LIST_ROWS && top + row < nvis; row++) {
+            const struct setting *s = &set[vis[top + row]];
+            if (s->kind != K_DATE && s->kind != K_TIME) continue;
+            value_text(b, s);
+            LINE(29, LIST_Y0 + row, top + row == sel ? C->bar : C->val, " %-20s", (u32)b);
+        }
+    }
+}
 static int selectable(int i) {
     const struct setting *s = &set[i];
     if (s->kind == K_HDR || s->id == S_EXP) return 0;
@@ -939,7 +973,7 @@ static void page_advanced(void) {
             wrap(54, 13, 24, 8, s->help, C->help);
         }
         keyline("ESC:Exit  \x18\x19:Sel  PgUp/PgDn:Modify  Enter:Edit  F2/F3:Color  F10:Save");
-        k = getkey();
+        k = wait_key_clock(top, sel);
         if ((k & 0xFF) == 0x1B) return;
         if ((k >> 8) == 0x44) { if (confirm("Save current settings and restart", 1)) { void save_and_restart(void); save_and_restart(); } continue; }
         if ((k >> 8) == 0x3C) { cycle_scheme(1); continue; }
@@ -1117,21 +1151,23 @@ static const struct item menu[] = {
     { "EXIT AND CONTINUE BOOTING",  "Forget the changes and start the operating system" },
 #ifdef FLOPPY
     { "DUMP BIOS TO FLOPPY",        "Test disk only: read the BIOS flash chip into OLDBIOS.BIN (read only)" },
+    { "PS2 COMMAND SHELL (DOS)",    "Test disk only: boot the DOS on this floppy and run IBM's PS2.EXE" },
 #endif
 };
 #define NMENU (int)(sizeof(menu) / sizeof(menu[0]))
 
 #ifdef FLOPPY
 static void dump_bios(void);
+static void dos_shell(void);
 #endif
 static void main_menu(void) {
     int sel = 0;
     for (;;) {
         int i; u16 k;
         header(0);
-        vbox(14, 3, 65, 5 + NMENU * 2, 1, C->n);
+        vbox(14, 3, 65, (NMENU > 7 ? 4 : 5) + NMENU * (NMENU > 7 ? 1 : 2) + (NMENU > 7), 1, C->n);
         for (i = 0; i < NMENU; i++) {
-            int y = 5 + i * 2;
+            int y = NMENU > 7 ? 5 + i : 5 + i * 2;
             vrect(16, y, 63, y, ' ', i == sel ? C->bar : C->n);
             vcenter(y, menu[i].name, i == sel ? C->bar : C->hi);
         }
@@ -1166,6 +1202,7 @@ static void main_menu(void) {
             case 5: if (!settings_dirty() || confirm("Quit without saving", 0)) { continue_boot(); return; } break;
 #ifdef FLOPPY
             case 6: dump_bios(); break;
+            case 7: dos_shell(); break;
 #endif
             }
         }
@@ -1212,6 +1249,29 @@ static int floppy_write_far(u16 lba, u32 nsec, u32 src) {
         done += cnt;
     }
     return 0;
+}
+/* chain to the IBM DOS boot sector stored on this floppy (DOSBOOT.BIN, LBA at 0:7C4Bh): settings are not saved */
+static void dos_shell(void) {
+    u16 lba = peekw(0x7C4B);
+    u8 drv = peekb(0x7C46);
+    int tries;
+    struct regs r;
+    if (!lba) { message("This floppy has no DOS on it.", "Build the test disk with the DOS files (build.sh, IBM/dos)."); return; }
+    if (settings_dirty() && !confirm("Discard Advanced Setup changes and boot DOS", 0)) return;
+    cfg_save();
+    for (tries = 0; tries < 3; tries++) {
+        r = (struct regs){0};
+        r.eax = 0x0201; r.ebx = 0; r.es = 0x0800;     /* es = 0 would mean "keep ES" in bios_int */
+        r.ecx = ((lba / 36) << 8) | (lba % 18 + 1); r.edx = (((lba / 18) & 1) << 8) | drv;
+        bios_int(0x13, &r);
+        if (!(r.flags & 1) && peekw(0x81FE) == 0xAA55) break;
+        r = (struct regs){0}; r.edx = drv; bios_int(0x13, &r);
+    }
+    if (tries == 3) { message("Could not read DOSBOOT.BIN.", "Check the floppy."); return; }
+    set_text_mode();
+    { int k; for (k = 0; k < 512; k++) pokeb(0x7C00 + k, peekb(0x8000 + k)); }
+    __asm__ volatile("cli\n\txorw %%ax,%%ax\n\tmovw %%ax,%%ds\n\tmovw %%ax,%%es\n\tmovw %%ax,%%ss\n\t"
+                     "movw $0x7C00,%%sp\n\tsti\n\tljmp $0,$0x7C00" : : "d"((u16)drv) : "ax", "memory");
 }
 void flash_grab(u32 sel, u32 dst_lin, u32 ce_chipset);
 #define DUMPBUF 0x60000u                 /* 128 KB, free before the OS loads */

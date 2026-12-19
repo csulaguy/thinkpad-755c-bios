@@ -8,6 +8,8 @@
 #   FLOPPY_SETUP=file   Easy-Setup carried by the floppy (default: the 755C one, delays removed)
 #   FLOPPY_PN=partno    its BIOS part number (default 91G1533)
 #   FLOPPY_CFLAGS=...   extra compiler flags for the floppy build only
+#   DOSDIR=dir          IBM DOS for the floppy's PS2 COMMAND SHELL item (default $IBM/dos if present): BOOTSECT.BIN
+#                       (IBM DOS diskette boot sector), IBMBIO.COM, IBMDOS.COM, CONFIG.SYS, PS2.EXE, PS2.MSG, ...
 #   BOOT_DELAY=n        seconds the ROM boot summary waits for F1 (default 5; not a setup option)
 set -e
 cd "$(dirname "$0")"
@@ -31,4 +33,4 @@ fi
 python3 -I ../tools/patch_fastsetup.py "$IBM/0015000_e1.bin" out/0015000_e1_fast.bin >/dev/null
 python3 -I mkblob.py out/tpsetup_rom.elf out/tpsetup_rom.bin out/0015000_e1_fast.bin out/setup_755c.bin 91G1533
 python3 -I mkblob.py out/tpsetup_floppy.elf out/tpsetup_floppy.bin "${FLOPPY_SETUP:-out/0015000_e1_fast.bin}" out/floppy_payload.bin "${FLOPPY_PN:-91G1533}"
-python3 -I mkfloppy.py out/fboot.bin out/floppy_payload.bin out/tpsetup.img
+python3 -I mkfloppy.py out/fboot.bin out/floppy_payload.bin out/tpsetup.img ${DOSDIR:-$( [ -d "$IBM/dos" ] && echo "$IBM/dos")}

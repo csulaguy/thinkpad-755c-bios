@@ -30,7 +30,9 @@ the drive. IBM's flasher only flashes a BIOS with a different date. With an olde
 "downlevel", and you can still continue.
 
 **IBM's flasher needs a charged battery pack as well as AC power.** Most 755s don't have a working battery
-anymore. A way around that is the next thing to add.
+anymore. `tools/patch_nobattery.py` removes that check from IBM's 755C/355/360 flasher, and `make755c.sh`
+applies it to the diskettes it builds. Keep the AC adapter plugged in, because nothing checks it then. This is
+not yet tested on a real machine, so the images in `releases/` still have IBM's unpatched flasher.
 
 ## Status (2026-12-19)
 
@@ -93,6 +95,8 @@ the flasher warns about a "downlevel" BIOS. You can still go ahead after that wa
 | `tools/fl1.py` | 755CE/CD/CV/CX images: check, unpack, pack |
 | `tools/patch_fastsetup.py` | removes Easy-Setup's animation delays (755CE and 755C versions) |
 | `tools/patch_date.py` | BIOS date patch, 755CE |
+| `tools/patch_nobattery.py` | lets IBM's 755C/355/360 flasher run without a charged battery pack |
+| `tools/unexepack.py` | unpacks EXEPACK-compressed DOS programs such as IBM's flasher, to read them |
 | `tpsetup/` | the setup program (C and assembly, 16-bit real mode) |
 | `emu/` | QEMU harness: boot sectors that run Easy-Setup or tpsetup like the BIOS does, plus screenshot and trace scripts |
 | `dumpbios/` | DOS tool that reads the flash chip through the BIOS's own window switch |

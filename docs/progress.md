@@ -72,7 +72,7 @@ This is what has been done, in order, and what is still open. The technical deta
 
 ## Open
 
-- Flash without a charged battery pack (IBM's flasher insists on one; someone found a way around it).
+- Flash without a charged battery pack: tools/patch_nobattery.py written, to be tested on the 755C.
 - Flash and check the summary-only boot screen image.
 - Decide the release date: 12/12/99 or 01/01/00.
 - 355/360: verify the CMOS map on a real machine before allowing writes.

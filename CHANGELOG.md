@@ -40,7 +40,9 @@ both our BIOSes. Flashed successfully on a 755C and on a 360CSE.
     (POST, power management, suspend/resume).
   - Fixed: the countdown froze on the 750 (its setup launcher leaves interrupts off). Confirmed on a 750.
   - Advanced Setup for the 750: display, screen expansion, keyboard repeat, volume, parallel port, TrackPoint,
-    speaker indicator, audio IRQ, with the 750's two CMOS checksums (writes match PS2.EXE's bytes). Not yet flashed.
+    speaker indicator, audio IRQ, with the 750's two CMOS checksums (writes match PS2.EXE's bytes). Confirmed on a 750.
+  - Audio on/off on the 750: not in CMOS there; set through the 750's SMAPI (8600h/8601h, SMI port from the 82360SL's
+    second NVRAM bank), as PS2.EXE does. Not yet flashed. The 755C/360 build leaves all 750 code out.
 - tpsetup floppy: DUMP BIOS TO FLOPPY works on the 750 family (checked on a 750 with the original 59G3970 BIOS).
 
 - **No-battery flasher for the 355/360:** the 360 goes through a second copy of IBM's battery check, which the

@@ -56,7 +56,7 @@ intno:	.byte	0x00
 	retl
 
 /* int smapi_call(struct smreq *r): ThinkPad SMAPI (EAX=5380h, OUT to the SMI port in EDX).
- * struct: eax, ebx, ecx, edx, esi, edi (u32). Returns AH (0 = ok). */
+ * struct: eax, ebx, ecx, edx, esi, edi, cf (u32). Returns AH (0 = ok); cf = carry flag after the call. */
 	.globl smapi_call
 smapi_call:
 	pushl	%ebp
@@ -76,8 +76,9 @@ smapi_call:
 	popl	%ebx
 	outb	%al, %dx
 	outb	%al, $0x4f
+	pushfl				/* CF = error (the 750's SMAPI reports only that) */
 	pushl	%ebx			/* SMI returns with all segment state intact */
-	movl	4(%esp), %ebx		/* struct pointer */
+	movl	8(%esp), %ebx		/* struct pointer */
 	movl	%eax, 0(%ebx)
 	popl	%eax
 	movl	%eax, 4(%ebx)
@@ -85,6 +86,9 @@ smapi_call:
 	movl	%edx, 12(%ebx)
 	movl	%esi, 16(%ebx)
 	movl	%edi, 20(%ebx)
+	popl	%eax
+	andl	$1, %eax
+	movl	%eax, 24(%ebx)
 	addl	$4, %esp
 	popw	%es
 	popw	%ds

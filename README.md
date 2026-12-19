@@ -60,9 +60,9 @@ installed.
 
 ### 750/750C/750P (BIOS 91G1719)
 
-No release image yet: the full build (tpsetup with the 750's Advanced Setup) is waiting for its hardware test. What
-is already confirmed on a real 750: the boot summary screen and countdown, the F1 menu, the fast Easy-Setup, and the
-packed SMM module that makes room for tpsetup. How the 750's BIOS differs, and every change made to it, is in
+No release image yet. Confirmed on a real 750: the boot summary screen and countdown, the F1 menu, Advanced Setup with
+the 750's CMOS settings, the fast Easy-Setup, and the packed SMM module that makes room for tpsetup. Audio on/off
+(through the 750's SMAPI) is waiting for its hardware test. How the 750's BIOS differs, and every change made to it, is in
 [docs/750.md](docs/750.md). Build it yourself with `tools/make750.sh`.
 
 ## Status (2026-12-19)

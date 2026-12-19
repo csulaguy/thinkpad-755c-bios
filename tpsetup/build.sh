@@ -23,10 +23,11 @@ gcc $CF -c crt0_rom.S -o out/crt0_rom.o
 gcc $CF -c bios.S -o out/bios.o
 gcc $CF -c lh5dec.c -o out/lh5dec.o
 gcc $CF -c flash750.S -o out/flash750.o
-for v in rom floppy ${ROMCE:+romce}; do
+for v in rom rom750 floppy ${ROMCE:+romce}; do
   D="-DBOOT_DELAY=${BOOT_DELAY:-5}"
   case $v in
-    rom)    D="$D -DC_ONLY" ;;                 # 755C/355/360 ROM: CMOS settings only
+    rom)    D="$D -DC_ONLY -DNO_SL" ;;         # 755C/355/360 ROM: CMOS settings only
+    rom750) D="$D -DC_ONLY" ;;                 # 750/750C/750P ROM: + the 750's CMOS map and SMAPI audio
     floppy) D="$D -DFLOPPY $FLOPPY_CFLAGS" ;;  # every model
     mini)   D="$D -DC_ONLY -DMINI -ffunction-sections -fdata-sections" ;;   # 750 ROM: boot summary + Easy-Setup only
   esac
@@ -51,5 +52,5 @@ python3 -I mkfloppy.py out/fboot.bin out/floppy_payload.bin out/tpsetup.img ${DO
 # packed (fl1c.py --smm, make750.sh); without that use MINI (-DMINI, boot summary + menu, ~4 KB)
 if [ -f "$IBM/000E000_e1.bin" ]; then
   python3 -I ../tools/patch_fastsetup.py "$IBM/000E000_e1.bin" out/000E000_e1_fast.bin >/dev/null
-  python3 -I mkblob.py out/tpsetup_rom.elf out/tpsetup_rom.bin out/000E000_e1_fast.bin out/setup_750.bin 91G1719
+  python3 -I mkblob.py out/tpsetup_rom750.elf out/tpsetup_rom750.bin out/000E000_e1_fast.bin out/setup_750.bin 91G1719
 fi

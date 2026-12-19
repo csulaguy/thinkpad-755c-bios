@@ -114,6 +114,11 @@ static void sfmt(char *o, const char *f, const u32 *a) {
  *       MK_SL  = 750/750C/750P (486SL): CMOS settings like the 755C, own map and second checksum (see v_read);
  *       MK_UNK = anything else (750Ce: no settings yet). */
 enum { MK_UNK, MK_CE, MK_C, MK_SL };
+#ifdef NO_SL   /* 755C/360 ROM build: the 750 code left out (the 360's flash has no room for it) */
+#define IS_SL 0
+#else
+#define IS_SL (M->kind == MK_SL)
+#endif
 #ifndef NAME_91G2006
 #define NAME_91G2006 "91G2006"      /* name of the 512 KB-chip model, set by the build that supports it */
 #endif
@@ -131,7 +136,7 @@ static const struct machine *M = &machines[0];
 static int same_pn(const char *a, const char *b) { int i; for (i = 0; i < 7; i++) if (a[i] != b[i]) return 0; return 1; }
 static int is_360(void) { return M->pn && same_pn(M->pn, "91G1534"); }
 static int c_sums_ok = 1;   /* 755C/360: both CMOS checksums matched our formulas at start-up */
-static int settings_ro(void) { return !M->rw || ((M->kind == MK_C || M->kind == MK_SL) && !c_sums_ok); }
+static int settings_ro(void) { return !M->rw || ((M->kind == MK_C || IS_SL) && !c_sums_ok); }
 
 /* ---------------------------------------------------------------- CPU */
 static int cpu_is_486(void) {
@@ -275,13 +280,29 @@ static void probe_disks(void) {
 }
 
 /* ---------------------------------------------------------------- SMAPI */
-struct smreq { u32 eax, ebx, ecx, edx, esi, edi; };
+struct smreq { u32 eax, ebx, ecx, edx, esi, edi, cf; };
 int smapi_call(struct smreq *r);   /* bios.S; returns AH */
 static u16 smi_port;
 static int smi_dead;          /* stays busy every time: stop asking (else startup crawls) */
+/* 750 (486SL): PS2.EXE (machine class 1, model F861) takes the SMI port from bytes 7Eh/7Fh of the 82360SL's
+ * second NVRAM bank (index port 74h, data 76h) and uses the old 8xxxh SMAPI functions; errors come back as CF only */
+static u8 nv2_read(u8 i) {
+    u8 v;
+    __asm__ volatile("pushf; cli; outb %1, $0x74; outb %1, $0x4f; inb $0x76, %0; outb %0, $0x4f; popf" : "=a"(v) : "a"(i));
+    return v;
+}
+static int sm_sl(struct smreq *r, u16 bx) {
+    if (bx != 0x8600 && bx != 0x8601) return 0x86;   /* only the calls tpsetup has traced in PS2 (device state get/set) */
+    if (!smi_port) smi_port = nv2_read(0x7E) | (nv2_read(0x7F) << 8);
+    if (!smi_port || smi_port == 0xFFFF) return 0x86;
+    r->eax = 0x5380; r->ebx = bx; r->edx = smi_port; r->cf = 1;
+    smapi_call(r);
+    return r->cf ? 0x91 : 0;
+}
 static int sm(struct smreq *r, u16 bx) {
     int i, ah = 0x86;
-    if (M->kind == MK_UNK || M->kind == MK_SL) return 0x86;  /* unknown machine, or the 750 (no SMAPI): no port pokes */
+    if (IS_SL) return sm_sl(r, bx);
+    if (M->kind == MK_UNK) return 0x86;  /* unknown machine: never poke a port we are not sure of */
     /* MK_CE models: SMI port from CMOS 7E/7Fh. 755C and 360: their POST fixes the SMI trap at 15EEh
        (chipset idx 103h, F000:0E1F in 91G1533) and PS2.EXE calls 15EEh directly; CMOS 7E/7Fh means something else there */
     if (!smi_port) smi_port = M->kind == MK_C ? 0x15EE : (cmos_read(0x7E) | (cmos_read(0x7F) << 8));
@@ -502,7 +523,7 @@ static int c_bit(u8 reg, u8 mask) { return (cmos_read(reg) & mask) != 0; }
  * checksums, reads 00 on a real 755C, and no IBM code (POST, runtime, Easy-Setup, flasher) names it. Anything else
  * there (00 = never set) falls back to the build's default. */
 static int boot_delay(void) {
-    u8 c = M->kind == MK_SL ? 0 : cmos_read(0x76);   /* the 750 uses 76h itself (32h there) */
+    u8 c = IS_SL ? 0 : cmos_read(0x76);   /* the 750 uses 76h itself (32h there) */
     int t = c & 0x1F;
     if ((c & 0xE0) == 0x80 && t >= 2 && t <= 30) return t;
     return BOOT_DELAY < 1 ? 1 : BOOT_DELAY > 60 ? 60 : BOOT_DELAY;
@@ -599,8 +620,18 @@ static int v_read(int id) {
     case S_C_TPOINT: return !c_bit(0x5B, 1);
     case S_C_SLED: return !c_bit(0x49, 8);
     case S_C_AIRQ: return c_bit(0x49, 0x10);       /* list index 0 = IRQ 5, 1 = IRQ 10 */
+    case S_C_AUDIO: { struct smreq r; if (smget(&r, 0x8600, 6)) return -1; return !((r.ecx >> 8) & 4); }
     }
     return -1;
+}
+/* 750 audio: SMAPI 8600h/8601h, CL = 6 (audio), CH bit 2 = off (PS2 AUdio: OFf sets it; its ON never clears it) */
+static int v_audio(int on) {
+    struct smreq r;
+    if (smget(&r, 0x8600, 6)) return 0x86;
+    r.ecx = 6 | ((((r.ecx >> 8) & ~4) | (on ? 0 : 4)) << 8);
+    if (sm(&r, 0x8601)) return 0x86;
+    if (smget(&r, 0x8600, 6) || !((r.ecx >> 8) & 4) != !!on) return 0x90;
+    return 0;
 }
 static int v_write(int id) {
     int v = val[id];
@@ -615,6 +646,7 @@ static int v_write(int id) {
     case S_C_TPOINT: c_rmw(0x5B, 1, v ? 0 : 1); break;
     case S_C_SLED: c_rmw(0x49, 8, v ? 0 : 8); break;
     case S_C_AIRQ: c_rmw(0x49, 0x10, v ? 0x10 : 0); break;
+    case S_C_AUDIO: return v_audio(v);
     default: return 0x86;
     }
     v_fix();
@@ -624,12 +656,12 @@ static int v_write(int id) {
 /* read one setting from the BIOS: returns -1 if the BIOS refuses (not available) */
 static int read_setting(int id) {
 #ifdef C_ONLY
-    return M->kind == MK_C ? c_read(id) : M->kind == MK_SL ? v_read(id) : -1;
+    return M->kind == MK_C ? c_read(id) : IS_SL ? v_read(id) : -1;
 }
 #else
     struct smreq r;
     if (M->kind == MK_C) return c_read(id);
-    if (M->kind == MK_SL) return v_read(id);
+    if (IS_SL) return v_read(id);
     if (id >= S_C_VEXP) return -1;
     switch (id) {
     case S_PM_AC: case S_PM_BAT:
@@ -683,13 +715,13 @@ static int timer_set(u16 bx, int battery, int si, int v) {
 /* write one setting: read-modify-write of the BIOS's own reply, like PS2.EXE. Returns AH. */
 static int write_setting(int id) {
 #ifdef C_ONLY
-    return M->kind == MK_C ? c_write(id) : M->kind == MK_SL ? v_write(id) : -1;
+    return M->kind == MK_C ? c_write(id) : IS_SL ? v_write(id) : -1;
 }
 #else
     struct smreq r;
     int v = val[id], e;
     if (M->kind == MK_C) return c_write(id);
-    if (M->kind == MK_SL) return v_write(id);
+    if (IS_SL) return v_write(id);
     switch (id) {
     case S_PM_AC: case S_PM_BAT:
         if ((e = smget(&r, 0x2200, 0))) return e;
@@ -805,11 +837,11 @@ static void load_settings(void) {
             0x81, 0xE0, 0x03, 0x81, 0xE2, 0x03, 0x58, 0x00, 0x01, 0x00, 0x04, 0x00, 0x00, 0x00, 0x00, 0x00,
             0x03, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
             0x7F, 0x50, 0x01, 0x00, 0x1F, 0x02, 0x32, 0x32, 0x00, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 };
-        if (!seeded && M->kind == MK_SL && !v_check()) { seeded = 1; for (i = 0; i < 0x70; i++) cmos_write(0x10 + i, c750[i]); }
+        if (!seeded && IS_SL && !v_check()) { seeded = 1; for (i = 0; i < 0x70; i++) cmos_write(0x10 + i, c750[i]); }
     }
 #endif
     if (M->kind == MK_C) c_sums_ok = c_check();
-    if (M->kind == MK_SL) c_sums_ok = v_check();
+    if (IS_SL) c_sums_ok = v_check();
     nvis = 0;
     for (i = 0; i < NSET; i++) {
         int id = set[i].id, v;
@@ -996,8 +1028,8 @@ static void edit_datetime(int time) {
 /* options a list really has on this machine: the 360's and 750's parallel port has no EPP (PS2 refuses epp2);
  * the 750's audio IRQ is 5 or 10 only */
 static int lpt_modes(const struct setting *s) {
-    if (s->id == S_LPT_MODE && (is_360() || M->kind == MK_SL)) return 2;
-    if (s->id == S_C_AIRQ && M->kind == MK_SL) return 2;
+    if (s->id == S_LPT_MODE && (is_360() || IS_SL)) return 2;
+    if (s->id == S_C_AIRQ && IS_SL) return 2;
     return s->nopt;
 }
 static void value_text(char *b, const struct setting *s) {
@@ -1473,7 +1505,7 @@ static void dump_bios(void) {
     int w, bad = 0, err = 0, ce = M->kind == MK_CE;
     int m750 = 0;
     u32 i;
-    if ((M->kind == MK_UNK || M->kind == MK_SL) && peekb(0xFFFFE) == 0xF8) {   /* 750 family by board (INT 15h C0h submodel), any BIOS revision */
+    if ((M->kind == MK_UNK || IS_SL) && peekb(0xFFFFE) == 0xF8) {   /* 750 family by board (INT 15h C0h submodel), any BIOS revision */
         struct regs r = {0};
         r.eax = 0xC000; bios_int(0x15, &r);
         if (!(r.flags & 1)) {
@@ -1482,7 +1514,7 @@ static void dump_bios(void) {
         }
     }
     if (!lba) { message("This floppy has no OLDBIOS.BIN.", "Rebuild the test disk."); return; }
-    if (((M->kind == MK_UNK || M->kind == MK_SL) && !m750) || peekb(0xFFFFE) != (m750 ? 0xF8 : M->model)) {
+    if (((M->kind == MK_UNK || IS_SL) && !m750) || peekb(0xFFFFE) != (m750 ? 0xF8 : M->model)) {
         message("Dumping is not supported on this model.", "Known: 750 family, 755C/Cs, 355/360, 512 KB models.");
         return;
     }
@@ -1610,7 +1642,14 @@ static void build_log(void) {
         LOGF("%04x %04x -> %02x  %08x %08x %08x %08x %08x\r\n", (u32)probe[i][0], (u32)probe[i][1], (u32)ah,
              q.ebx, q.ecx, q.edx, q.esi, q.edi);
     }
-    if (M->kind == MK_SL) LOGF("\r\n750 CMOS checksums: CRC 32/33h %04x (computed %04x), CRC 40/41h %04x (computed %04x) -> %s\r\n",
+    if (IS_SL) {   /* 82360SL second NVRAM bank (74h/76h): PS2 keeps the SMI port at 7E/7Fh there */
+        struct smreq q; int ah;
+        lput("\r\n750 NVRAM bank 2 (ports 74h/76h)\r\n");
+        for (i = 0; i < 0x80; i++) LOGF("%s%02x%s", (u32)(i % 16 ? "" : "  "), nv2_read(i), (u32)(i % 16 == 15 ? "\r\n" : " "));
+        ah = smget(&q, 0x8600, 6);
+        LOGF("SMAPI 8600h CL=06 (audio) -> %02x CF=%u  ECX %08x  (CH bit 2 = audio off)\r\n", (u32)ah, q.cf, q.ecx);
+    }
+    if (IS_SL) LOGF("\r\n750 CMOS checksums: CRC 32/33h %04x (computed %04x), CRC 40/41h %04x (computed %04x) -> %s\r\n",
         (cmos_read(0x32) << 8) | cmos_read(0x33), (u32)c_crc(), (cmos_read(0x40) << 8) | cmos_read(0x41), (u32)v_crc(),
         (u32)(v_check() ? "OK, settings writable" : "MISMATCH, settings view-only"));
     if (M->kind == MK_C) LOGF("\r\n755C CMOS checksums: CRC 32/33h %04x (computed %04x), sum 40h %02x (computed %02x) -> %s\r\n",

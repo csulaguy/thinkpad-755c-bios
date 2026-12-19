@@ -4,9 +4,9 @@
 
   patch_fastsetup.py IN_setup.bin OUT_setup.bin
 
-Works on the 755C/Cs Easy-Setup (0015000_e1) and on one other 7xx Easy-Setup build: the build is picked
-by where the delay routine sits. The delay routine (AX x ~48 ms, timed by port 61h refresh toggles) is
-1000:C787 on the 755C (1000:C819 on the other build).
+Works on the 755C/Cs Easy-Setup (0015000_e1), the 355/360 one (0014000_e1) and one other 7xx build: the
+build is picked by where the delay routine sits. The delay routine (AX x ~48 ms, timed by port 61h refresh
+toggles) is 1000:C787 on the 755C, 1000:C447 on the 360 (1000:C819 on the other build).
 AX=0 would loop 65536 times, so the calls are replaced with NOPs instead.
 Every patch checks the original bytes first.
 """
@@ -30,8 +30,15 @@ C_PATCHES = [
     (0x2D73, "start-up device icon sequence, frame C: 0.7 s"),
     (0x2DAB, "start-up device icon sequence, end: 0.7 s"),
 ]
+T_PATCHES = [   # 355/360 (0014000_e1): same code, one start-up frame fewer
+    (0xC78E, "icon animation (door, ambulance...): 3 frames x 0.5 s"),
+    (0x096C, "pause after every icon action: 0.5 s"),
+    (0x2953, "start-up device icon sequence, frame A: 0.7 s"),
+    (0x298D, "start-up device icon sequence, frame B: 0.7 s"),
+    (0x29BC, "start-up device icon sequence, end: 0.7 s"),
+]
 DELAY_SIG = bytes.fromhex('60b93200e807004875f761c3')
-MODELS = {0xC819: CE_PATCHES, 0xC787: C_PATCHES}
+MODELS = {0xC819: CE_PATCHES, 0xC787: C_PATCHES, 0xC447: T_PATCHES}
 
 
 def main():

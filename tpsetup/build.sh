@@ -38,9 +38,10 @@ fi
 # 755C/755Cs: Easy-Setup without animation delays, nested in the ROM build (tools/fl1c.py pack --setup)
 python3 -I ../tools/patch_fastsetup.py "$IBM/0015000_e1.bin" out/0015000_e1_fast.bin >/dev/null
 python3 -I mkblob.py out/tpsetup_rom.elf out/tpsetup_rom.bin out/0015000_e1_fast.bin out/setup_755c.bin 91G1533
-# 355/360: same, with the 360's Easy-Setup (no delay patch for it yet)
+# 355/360: same, with the 360's Easy-Setup (delays removed too)
 if [ -f "$IBM/0014000_e1.bin" ]; then
-  python3 -I mkblob.py out/tpsetup_rom.elf out/tpsetup_rom.bin "$IBM/0014000_e1.bin" out/setup_360.bin 91G1534
+  python3 -I ../tools/patch_fastsetup.py "$IBM/0014000_e1.bin" out/0014000_e1_fast.bin >/dev/null
+  python3 -I mkblob.py out/tpsetup_rom.elf out/tpsetup_rom.bin out/0014000_e1_fast.bin out/setup_360.bin 91G1534
 fi
 python3 -I mkblob.py out/tpsetup_floppy.elf out/tpsetup_floppy.bin "${FLOPPY_SETUP:-out/0015000_e1_fast.bin}" out/floppy_payload.bin "${FLOPPY_PN:-91G1533}"
 python3 -I mkfloppy.py out/fboot.bin out/floppy_payload.bin out/tpsetup.img ${DOSDIR:-$( [ -d "$IBM/dos" ] && echo "$IBM/dos")}

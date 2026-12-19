@@ -28,6 +28,16 @@ removed (see below). Each BIOS image is unchanged from the version that was test
 | [`755c-tpsetup-121399.img`](https://github.com/csulaguy/thinkpad-755c-bios/raw/main/releases/755c-tpsetup-121399.img) | 755C/755Cs: tpsetup in ROM, Easy-Setup with IBM's animations. BIOS date 12/13/99 | flashed and working |
 | [`755c-dateonly-121299.img`](https://github.com/csulaguy/thinkpad-755c-bios/raw/main/releases/755c-dateonly-121299.img) (recovery) | 755C/755Cs: IBM's BIOS with only the date changed to 12/12/99. The way back from a tpsetup ROM | flashed and working |
 
+### 355/360 (BIOS 91G1534) only
+
+These are for the ThinkPad 355/360 family. **Don't use them on a 755C** (IBM's flasher picks the BIOS file by model,
+but keep it simple: one disk per machine). They are testing builds: not yet confirmed on real hardware in this form.
+
+| image | what | status |
+|---|---|---|
+| [`360-tpsetup-010297.img`](https://github.com/csulaguy/thinkpad-755c-bios/raw/main/releases/360-tpsetup-010297.img) | **355/360:** tpsetup in ROM (F1), the 360's own Easy-Setup without animation delays, boot summary screen, POST errors to Easy-Setup, 8 GB CF fix, no-battery flasher. BIOS date 01/02/97 | testing |
+| [`360-restore-stock.img`](https://github.com/csulaguy/thinkpad-755c-bios/raw/main/releases/360-restore-stock.img) (recovery) | 355/360: IBM's original 02/21/96 BIOS with the no-battery flasher. The way back; the flasher warns "downlevel", answer Y | testing (stock BIOS) |
+
 Click an image name to download it. See [CHANGELOG.md](CHANGELOG.md) for what changed in each one.
 
 To flash: boot the flash disk, answer the prompts, press Y, then power off and on with the disk still in
@@ -133,8 +143,8 @@ is not affiliated with, endorsed by or supported by IBM or Lenovo.
 
 Everything here is provided as is, with no warranty of any kind. Flashing a BIOS can make a machine
 unbootable, and flashing without a battery removes IBM's last protection against a power cut. You use these files at your own risk. **The author is not responsible if you brick your machine.**
-Every image in `releases/` was flashed and tested successfully on the author's own hardware before it was
-published. That doesn't guarantee it works on yours: check the SHA-256, keep a recovery disk, and only flash
+Every 755C image in `releases/` was flashed and tested successfully on the author's own hardware before it was
+published. The 355/360 images are marked as testing builds until they have been. That doesn't guarantee it works on yours: check the SHA-256, keep a recovery disk, and only flash
 a machine that passes IBM's POST.
 
 ## License

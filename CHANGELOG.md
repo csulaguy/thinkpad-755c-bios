@@ -10,6 +10,14 @@ All three release diskettes now carry the patched flasher, which runs without a 
 The BIOS files on them are byte for byte the ones that were tested; only 2 bytes of `UPDTFLSH.EXE` changed.
 New SHA-256s are in [releases/SHA256SUMS](releases/SHA256SUMS).
 
+## 2026-12-19: 355/360 testing images
+
+- `360-tpsetup-010297.img`, SHA-256 `531a4908d7b05cebfcc500a5fe9538a0fc05c57afa9a452acd89a4b9a9eb6ac7`: tpsetup in ROM for the 355/360
+  with its own Easy-Setup (animation delays removed), boot summary screen, POST errors to Easy-Setup, CF fix, and the
+  no-battery flasher (both of IBM's battery checks patched). Testing build.
+- `360-restore-stock.img`, SHA-256 `e354f99acf835187787816d940905a859017f669d227c6c23bf1697a7b66fab1`: IBM's original 360 BIOS with the
+  no-battery flasher.
+
 ## Unreleased (built, not yet tested on hardware)
 
 - **No-battery flasher for the 355/360:** the 360 goes through a second copy of IBM's battery check, which the

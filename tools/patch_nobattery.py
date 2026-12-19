@@ -14,6 +14,9 @@ Error codes and the message each one shows (from the dialog table at DS:1890):
 With no battery pack, 8005h and the ECX test fail (or 8005h itself errors, code 7). The patch keeps
 the 8001h test and skips the 8005h call and everything after it:
   277B: mov cx,000Ah  ->  jmp 27CC (return 0 = OK)
+The 355/360 (submodel 63h, and the other models whose table entry sets the second flag) are type 5 too,
+but call the twin check at 01BD:0C05 (linear 27D5h), same tests, same error codes:
+  2830: mov cx,000Ah  ->  jmp 2860 (return 0 = OK)
 It does NOT check the AC adapter for you: keep it plugged in.
 The file is EXEPACK-packed; the site sits in a literal run, so the bytes are patched in place.
 The patch checks its context first.
@@ -21,7 +24,8 @@ The patch checks its context first.
 import sys
 
 PATCHES = [  # (context before, old bytes, new bytes)
-    (bytes.fromhex('7508b80300ba0000eb56'), bytes.fromhex('b90a00'), bytes.fromhex('eb4f00')),
+    (bytes.fromhex('7508b80300ba0000eb56'), bytes.fromhex('b90a00'), bytes.fromhex('eb4f00')),   # 01BD:0B51, 755C
+    (bytes.fromhex('7508b80300ba0000eb60'), bytes.fromhex('b90a00'), bytes.fromhex('eb2e00')),   # 01BD:0C05, 355/360
 ]
 
 

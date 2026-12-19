@@ -21,4 +21,18 @@ if [ "${NOBATTERY:-1}" = 1 ]; then
   rm -f "$4.updt" "$4.updt2"
 fi
 cmp "$4.chk" "$4.FL1" && rm -f "$4.chk"
+# keep IBM's directory timestamps on the replaced files (the flasher worked with them; looks stock)
+python3 -I - "$2" "$4" <<'PY'
+import sys
+o = open(sys.argv[1], 'rb').read(); n = bytearray(open(sys.argv[2], 'rb').read())
+root = 0x2600                                     # 1.44 MB FAT12: boot + 2 x 9 FAT sectors
+for e in range(224):
+    a = root + e * 32
+    if n[a] == 0: break
+    for b in range(224):
+        oa = root + b * 32
+        if o[oa] and o[oa:oa + 11] == n[a:a + 11]:
+            n[a + 13:a + 20] = o[oa + 13:oa + 20]; n[a + 22:a + 26] = o[oa + 22:oa + 26]
+open(sys.argv[2], 'wb').write(n)
+PY
 sha256sum "$4" "$4.FL1"

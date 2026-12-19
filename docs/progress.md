@@ -78,5 +78,5 @@ This is what has been done, in order, and what is still open. The technical deta
 - 355/360: verify the CMOS map on a real machine before allowing writes.
 - 755CE: flash tpsetup on a healthy machine.
 - Write our own flasher with logging, instead of IBM's power-cycle procedure.
-- Fix the IDE geometry bug (CompactFlash and drives over 4.2 GB).
+- IDE geometry fix for CompactFlash and drives over 4.2 GB: in fl1c.py --hook (15-head trick), to be tested with an 8 GB CF card.
 - Resume alarm UI; the TIMER suspend/hibernate bit; the CMOS 5Ch-5Fh block.

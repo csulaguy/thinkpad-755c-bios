@@ -95,12 +95,30 @@ def hook_755c(img):
     f1 = bytearray(bytes.fromhex('601e060ee8')); f1 += _rel(f1_at + len(f1) + 2, LAUNCH)
     f1 += bytes.fromhex('071f61e8'); f1 += _rel(f1_at + len(f1) + 2, DDA5)
     f1 += bytes.fromhex('83c40231dbc3')                          # drop the return to 6756, bx=0 -> boot
-    stubs = boot + f1
+    # CF/large-drive fix: the table builder at F000:BC00 reads IDENTIFY from 0:7C00 (BC12: mov di,7C00) and
+    # doubles heads while halving cylinders to <= 1024 (in a byte: 16 heads x 16 = 256 -> 0 = broken).
+    # For 16 heads and > 8192 cylinders (> 4.2 GB, every 8 GB CF card) make IDENTIFY say 15 heads: tables become
+    # 15 phys / 240 logical heads, and the INT 13h reset (C0BA -> C205, ATA 91h) programs the drive to 15 heads.
+    # CHS stays consistent with LBA because the drive converts CHS with the geometry set by 91h. ~7.9 GB usable.
+    cf_at = HOOK_AT + len(boot) + len(f1)
+    cf = bytes.fromhex('bf007c'              # mov di,7C00 (the instruction we replaced)
+                       '26837d0610' '752f'   # cmp word es:[di+6],16 / jne ret
+                       '26817d020020' '7627' # cmp word es:[di+2],2000h / jbe ret
+                       '26c745060f00'        # mov word es:[di+6],15
+                       '505251'              # push ax/dx/cx: cylinders *= 16/15 (cyl + cyl/15), max 3FFFh
+                       '268b4502' '31d2' 'b90f00' 'f7f1' '26034502'
+                       '3dff3f' '7603' 'b8ff3f' '26894502'
+                       '595a58'              # pop cx/dx/ax
+                       'c3')
+    assert cf[8:10] == b'\x75\x2f' and len(cf) == 10 + 0x2f + 1, len(cf)
+    stubs = boot + f1 + cf
     assert not any(img[b1 + HOOK_AT - 16:b1 + HOOK_AT + len(stubs) + 16]), "hook area not free"
     img[b1 + HOOK_AT:b1 + HOOK_AT + len(stubs)] = stubs
     img[b1 + 0x6721:b1 + 0x6725] = b'\xe8' + _rel(0x6724, HOOK_AT) + b'\xc3'
     img[b1 + 0x6753:b1 + 0x6756] = b'\xe8' + _rel(0x6756, f1_at)
-    print(f"POST hooks: boot screen F000:{HOOK_AT:04X}, F1/errors F000:{f1_at:04X} ({len(stubs)} bytes)")
+    assert img[b1 + 0xBC12:b1 + 0xBC15] == bytes.fromhex('bf007c'), "BC12 not as expected"
+    img[b1 + 0xBC12:b1 + 0xBC15] = b'\xe8' + _rel(0xBC15, cf_at)
+    print(f"POST hooks: boot screen F000:{HOOK_AT:04X}, F1/errors F000:{f1_at:04X}, CF heads F000:{cf_at:04X} ({len(stubs)} bytes)")
 
 
 def unpack(path, outdir):

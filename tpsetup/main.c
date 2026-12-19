@@ -444,7 +444,7 @@ static void cmos_fix_checksum(void) {
     cmos_write(0x2F, sum & 0xFF);
 }
 
-#ifndef C_ONLY   /* 755C/360-only ROM builds: no 755CE SMAPI settings */
+#ifndef C_ONLY   /* 755C/360-only ROM builds: no SMAPI settings of the 512 KB models */
 static int timer_get(u16 bx, int battery, int si) {
     struct smreq r;
     if (smget(&r, bx, ((battery ? 2 : 1) << 8))) return -1;

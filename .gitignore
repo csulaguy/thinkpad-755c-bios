@@ -15,4 +15,4 @@ ibm/
 *.log
 
 # finished diskette images are published on purpose
-!images/*.img
+!releases/*.img

@@ -22,7 +22,7 @@ void tp_boot_hdd(void) __attribute__((noreturn));
 #define PAYLOAD_LIN 0x50000u
 #define IBM_LIN     0x10000u
 
-/* ---------------------------------------------------------------- colour schemes (F2/F3) */
+/* ---------------------------------------------------------------- color schemes (F2/F3) */
 struct scheme { const char *name; u8 n, hi, title, bar, val, help, dis; };
 static const struct scheme schemes[] = {
     /*  name              text  bright title bar   value help  n/a */
@@ -708,7 +708,7 @@ static int save_settings(void) {
     return fails;
 }
 
-/* ---------------------------------------------------------------- floppy config (colour scheme) */
+/* ---------------------------------------------------------------- floppy config (color scheme) */
 #ifdef FLOPPY
 static int floppy_rw(int write, u16 lba, u32 buf_lin) {
     u8 drv = peekb(0x7C46);
@@ -1422,6 +1422,7 @@ static void summary_box(void) {
         }
     }
 }
+#ifdef FLOPPY
 /* AMI-style memory count. Above 1 MB every 64 KB block gets a 256-byte pattern written and read
  * back through INT 15h AH=87h (nothing lives in extended memory before the OS loads). */
 static u8 gdt[48], mpat[256], mbak[256];
@@ -1549,6 +1550,36 @@ static int summary_wait_f1(void) {
     { struct regs r = {0}; r.eax = 0x0200; r.edx = 0x1700; bios_int(0x10, &r); }
     return 0;                                    /* boot now; the summary stays until the OS draws over it */
 }
+#else
+/* ROM boot screen: IBM's POST has already counted and tested memory, so only the summary.
+ * 5 s: F1 = setup, Enter = boot now, otherwise boot when the time runs out. Returns 1 for setup. */
+static int rom_boot_screen(void) {
+    u16 t0, shown = 0xFFFF;
+    u32 spin = 0;
+    vfill(0, 24, 0x07);
+    LINE(0, 0, 0x0F, "IBM ThinkPad %s  BIOS %s %s  Setup " TPSETUP_VER, (u32)M->name, (u32)bios_pn, (u32)bios_date);
+    summary_box();                               /* probes the disks: can take a while, count from after it */
+    t0 = peekw(0x46C);
+    for (;;) {
+        u16 el = peekw(0x46C) - t0, left = el >= 91 ? 0 : ((91 - el) * 10 + 181) / 182;   /* 18.2 ticks/s, 5 4 3 2 1 */
+        if (left != shown) {
+            shown = left;
+            vrect(0, 24, 79, 24, ' ', 0x07);
+            LINE(0, 24, 0x07, "Press <F1> for SETUP, <Enter> to boot now ... %u", (u32)left);
+        }
+        if (!left || ++spin > 20000000u) break;   /* also give up if the BIOS tick is not running */
+        if (key_waiting()) {
+            u16 k = getkey();
+            if ((k >> 8) == 0x3B) return 1;
+            if ((k & 0xFF) == 13) break;
+        }
+    }
+    vrect(0, 24, 79, 24, ' ', 0x07);
+    vput(0, 23, ' ', 0x07);                      /* cursor below the box: the OS writes from here */
+    { struct regs r = {0}; r.eax = 0x0200; r.edx = 0x1700; bios_int(0x10, &r); }
+    return 0;
+}
+#endif
 
 void tp_main(void) {
     set_text_mode();
@@ -1561,7 +1592,7 @@ void tp_main(void) {
     if (peekw(0x4F0) == ('T' | 'P' << 8) && peekw(0x4F2) == ('B' | 'S' << 8)) {
         pokew(0x4F0, 0); pokew(0x4F2, 0);
         load_settings();
-        if (!summary_wait_f1()) return;          /* boot screen done: back to POST, which boots */
+        if (!rom_boot_screen()) return;          /* boot screen done: back to POST, which boots */
         set_text_mode();
     } else {
         read_post_errors();

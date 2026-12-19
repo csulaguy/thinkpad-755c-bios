@@ -23,7 +23,7 @@ This is what has been done, in order, and what is still open. The technical deta
 - **Wrote tpsetup**, a text-mode AMI-style setup that replaces Easy-Setup's entry point and keeps IBM's
   Easy-Setup as a payload. It runs from a boot floppy, which also writes a debug log. Features:
   - main menu, advanced settings over SMAPI, system information
-  - colour schemes, save/no-save, restart, timeout
+  - color schemes, save/no-save, restart, timeout
   - AMI-style memory count and summary screen, POST error list
   - BIOS dump to floppy
 - **Took the first real flash dump** (755CX P75), read through the BIOS's own window switch. It matched IBM's

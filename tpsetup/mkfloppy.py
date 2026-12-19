@@ -21,7 +21,7 @@ with tempfile.TemporaryDirectory() as td:
     subprocess.run(['mcopy', '-i', out, payload, '::TPSETUP.BIN'], check=True)
     subprocess.run(['mcopy', '-i', out, log, '::LOG.TXT'], check=True)
     cfg = os.path.join(td, 'TPSETUP.CFG')
-    open(cfg, 'wb').write(b'TPCF' + bytes(508))          # colour scheme etc., written by tpsetup
+    open(cfg, 'wb').write(b'TPCF' + bytes(508))          # color scheme etc., written by tpsetup
     subprocess.run(['mcopy', '-i', out, cfg, '::TPSETUP.CFG'], check=True)
     dump = os.path.join(td, 'OLDBIOS.BIN')
     open(dump, 'wb').write(bytes(512 * 1024))            # BIOS flash dump, written from the menu

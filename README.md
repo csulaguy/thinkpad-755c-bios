@@ -8,7 +8,7 @@ the BIOS flash in place of IBM's setup entry point, and keeps IBM's graphical Ea
 here: the tools to unpack, repack and checksum IBM's flash images, the complete CMOS map of the 755C,
 and the notes from reverse-engineering all of it.
 
-The source code here is ours. The ready-to-write diskette images in [images/](images/) are built from
+The source code here is ours. The ready-to-write diskette images in [releases/](releases/) are built from
 IBM's own BIOS update diskette (`sytps143`), so they contain IBM's BIOS, IBM's flasher and IBM's DOS
 boot files, with our changes. IBM's part numbers, copyright strings and model bytes are never changed,
 because some software checks them. The only change to IBM's own BIOS data is the BIOS date, which IBM's
@@ -17,13 +17,13 @@ flasher requires.
 ## Diskette images
 
 Write them to a 1.44 MB floppy with **RawWrite for Windows** (or `dd` on Linux). Check the SHA-256
-against [images/SHA256SUMS](images/SHA256SUMS) first.
+against [releases/SHA256SUMS](releases/SHA256SUMS) first.
 
 | image | what | tested |
 |---|---|---|
-| `755c-tpsetup-121499.img` | **755C/755Cs flash disk:** tpsetup in ROM (F1), IBM Easy-Setup inside it without the animation delays. BIOS date 12/14/99 | flashed and working |
-| `755c-dateonly-121299.img` | 755C/755Cs flash disk: IBM's BIOS with only the date changed to 12/12/99. The way back from a tpsetup ROM | flashed and working |
-| `tpsetup-floppy.img` | tpsetup boot floppy for the 755C/Cs and 755CE/CD/CV/CX. Writes nothing to the flash chip | runs on both |
+| `755c-tpsetup-121499.img` (flasher) | **755C/755Cs flash disk:** tpsetup in ROM (F1), IBM Easy-Setup inside it without the animation delays. BIOS date 12/14/99 | flashed and working |
+| `755c-dateonly-121299.img` (recovery) | 755C/755Cs flash disk: IBM's BIOS with only the date changed to 12/12/99. The way back from a tpsetup ROM | flashed and working |
+| `tpsetup-floppy.img` (test floppy) | tpsetup boot floppy for the 755C/Cs and 755CE/CD/CV/CX. Writes nothing to the flash chip | runs on both |
 
 To flash: boot the flash disk, answer the prompts, press Y, then power off and on with the disk still in
 the drive. IBM's flasher only flashes a BIOS with a different date. With an older date it warns
@@ -34,7 +34,7 @@ anymore. A way around that is the next thing to add.
 
 ## Status (2026-12-19)
 
-New images go into `images/` only after they have been flashed and checked on a real machine.
+New images go into `releases/` only after they have been flashed and checked on a real machine.
 
 
 | | 755C/755Cs (91G1533) | 755CE/CD/CV/CX (91G2006) | 355/360 (91G1534) |
@@ -61,7 +61,7 @@ See [docs/progress.md](docs/progress.md) for the full history, and [docs/755c.md
 
   The 755C keeps these in CMOS under two checksums (CRC-16/CCITT over 10h-31h, 8-bit sum over 40h-63h).
   tpsetup refuses to write when it can't verify them.
-- **Colour schemes:** switch with F2/F3; F10 saves and restarts.
+- **Color schemes:** switch with F2/F3; F10 saves and restarts.
 - **Boot screen (ROM, 755C):** an AMI-style memory count and system summary on every power-on, after IBM's
   POST. Press F1 during the count to open setup.
 - **POST errors (ROM, 755C):** go straight to IBM's Easy-Setup, which shows them.
@@ -106,7 +106,19 @@ so a bad image means desoldering the chip or using an external programmer. Befor
 - Keep a diskette with a known-good image, and dump your original BIOS before anything else.
 - Only flash a machine that passes IBM's own POST, with a working power switch and battery gauge.
 
+## Disclaimer
+
+The IBM ThinkPad BIOS, IBM Easy-Setup, the IBM flash utility (`UPDTFLSH.EXE`) and the IBM DOS boot files
+in the diskette images are the property and copyright of IBM. They are included unchanged, except for the
+modifications described in this repository (tpsetup, the POST hooks, the Easy-Setup delay patch and the
+BIOS date). IBM and ThinkPad are trademarks of IBM, and ThinkPad is now a trademark of Lenovo. This project
+is not affiliated with, endorsed by or supported by IBM or Lenovo.
+
+Everything here is provided as is, with no warranty of any kind. Flashing a BIOS can make a machine
+unbootable. You use these files at your own risk.
+
 ## License
 
-GPL-2.0-only, see [LICENSE](LICENSE). ThinkPad, Easy-Setup and the IBM BIOS are IBM's. This project
-only contains independently written tools and documentation.
+The source code written for this project (tpsetup, the tools, the test harness and the notes) is
+GPL-2.0-only, see [LICENSE](LICENSE). The license covers only that code and the modified parts. It does not
+cover IBM's BIOS or the other IBM files in the images.

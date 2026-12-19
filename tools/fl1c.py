@@ -61,10 +61,10 @@ def directory(img):
     for i in range(nents(img)):
         off, seg, ln = struct.unpack_from('<HHI', img, C0 + i * 8)
         o = ptr2off(seg, off)
-        if i == 0 and bytes(img[0:7]) in RAW0:
+        packed, unp = struct.unpack_from('<II', img, C0 + o)
+        if i == 0 and bytes(img[0:7]) in RAW0 and packed + 8 != ln:   # IBM's raw SMM module (not --smm packed)
             ents.append((o, ln, ln, ln))
             continue
-        packed, unp = struct.unpack_from('<II', img, C0 + o)
         assert ln == packed + 8, (i, ln, packed)
         ents.append((o, ln, packed, unp))
     return ents
@@ -148,6 +148,42 @@ def hook_post(img):
     print(f"POST hooks: boot screen F000:{HOOK_AT:04X}, F1/errors F000:{f1_at:04X}, CF heads F000:{cf_at:04X} ({len(stubs)} bytes)")
 
 
+# ---- 750 (91G1719): SMM module (entry 0) packed with lh5, see docs. POST F000:4324 calls 4347, which copies the
+# loader 436B..447A to 0:7C00 and runs it there (it switches the flash window): it opens SMRAM (486SL 302h = 8) and
+# copies entry 0 word by word to 3000:3A00 (offset from the module's bytes 5-6: "1.66\0:" = 3A00h), 43C9..43CF.
+# --smm: 433D calls SMMPREP instead, which copies IBM's decoder block (7E8F..868C, built to run at offset 0 of a
+# segment; work area CS:868C..CS:FC5B) to 6000:0000 like the Easy-Setup launcher does, plus a trampoline at
+# 6000:0800 (ES:DI = 3000:3A00, call the decoder, retf), then jumps to 4347. 43C9: call far 6000:0800.
+SMM = {b'91G1719': dict(call=0x433D, loader=0x4347, copy=0x43C9, blk=(0x7E8F, 0x868C), dec=0x8034, dst=0x3A00,
+                        at=0xEC00)}
+
+
+def smm_lh5(img):
+    b1 = 0x10000
+    h = SMM[bytes(img[0:7])]
+    call, loader, cp, (b0, b9), dec, at = h['call'], h['loader'], h['copy'], h['blk'], h['dec'], h['at']
+    assert img[b1 + call:b1 + call + 3] == b'\xe8' + _rel(call + 3, loader), f"{call:04X} is not call {loader:04X}"
+    assert img[b1 + cp:b1 + cp + 7] == bytes.fromhex('b800308ec0f3a5'), f"{cp:04X} not as expected"
+    assert img[b1 + loader + 9:b1 + loader + 12] == b'\xbe' + (loader + 0x24).to_bytes(2, 'little')
+    raw0 = bytes(img[C0 + 0x10:C0 + 0x10 + 6])
+    tramp = bytearray(bytes.fromhex('b800308ec0bf') + h['dst'].to_bytes(2, 'little') + b'\xe8')
+    tramp += _rel(0x800 + len(tramp) + 2, dec - b0) + b'\xcb'
+    words = (b9 - b0 + 2) // 2                       # IBM's own count (7E78): 7E8F..868C inclusive
+    code = bytearray(bytes.fromhex('601e060e1fb800608ec0be') + b0.to_bytes(2, 'little') + bytes.fromhex('31ffb9')
+                     + words.to_bytes(2, 'little') + bytes.fromhex('fcf3a5be'))
+    t_ref = len(code); code += b'\0\0'
+    code += bytes.fromhex('bf0008b9') + len(tramp).to_bytes(2, 'little') + bytes.fromhex('f3a4071f61e9')
+    code += _rel(at + len(code) + 2, loader)
+    code[t_ref:t_ref + 2] = (at + len(code)).to_bytes(2, 'little')
+    code += tramp
+    assert not any(img[b1 + at - 4:b1 + at + len(code) + 16]), "SMM prep area not free"
+    img[b1 + at:b1 + at + len(code)] = code
+    img[b1 + call:b1 + call + 3] = b'\xe8' + _rel(call + 3, at)
+    img[b1 + cp:b1 + cp + 7] = bytes.fromhex('9a00080060') + b'\x90\x90'
+    print(f"SMM module lh5: prep F000:{at:04X} ({len(code)} bytes), loader {cp:04X} -> call far 6000:0800")
+    return raw0
+
+
 def unpack(path, outdir):
     img = open(path, 'rb').read()
     os.makedirs(outdir, exist_ok=True)
@@ -162,10 +198,31 @@ def unpack(path, outdir):
         print(out, len(raw))
 
 
-def pack(base, out, setup=None, date=None, hook=False):
+def pack(base, out, setup=None, date=None, hook=False, smm=False):
     img = bytearray(open(base, 'rb').read())
     assert len(img) == 0x40000 and sums(img) == [0, 0, 0], "base image is not a clean FL1"
     ents = directory(img)
+    if smm:                                      # 750: entry 0 (SMM code) packed, entry 1 moved down behind it
+        assert len(ents) == 2 and ents[0][2] == ents[0][3], "--smm: 750 image with IBM's raw SMM module only"
+        assert bytes(img[C0 + 0x10 + 5:C0 + 0x10 + 7]) == b'\x00\x3a', "SMM module does not load at 3A00h"
+        raw0 = bytes(img[C0 + ents[0][0]:C0 + ents[0][0] + ents[0][1]])
+        s0 = lh5.encode(raw0)
+        assert lh5.decode(s0, len(raw0)) == raw0
+        e1 = ents[1]
+        blob1 = bytes(img[C0 + e1[0]:C0 + e1[0] + e1[1]])
+        o0 = ents[0][0]
+        o1 = (o0 + 8 + len(s0) + 15) & ~15
+        area = img[C0:C0 + CSZ]
+        area[o0:] = bytes(CSZ - o0)
+        area[o0:o0 + 8] = struct.pack('<II', len(s0), len(raw0))
+        area[o0 + 8:o0 + 8 + len(s0)] = s0
+        area[o1:o1 + len(blob1)] = blob1
+        struct.pack_into('<HHI', area, 0, *off2ptr(o0)[::-1], len(s0) + 8)
+        struct.pack_into('<HHI', area, 8, *off2ptr(o1)[::-1], len(blob1))
+        img[C0:C0 + CSZ] = area
+        smm_lh5(img)
+        print(f"entry 0 (SMM): {len(raw0):#x} -> {len(s0) + 8:#x}, entry 1 moved to {o1:05x}")
+        ents = directory(img)
     if setup is not None:
         raw = open(setup, 'rb').read()
         stream = lh5.encode(raw)
@@ -225,10 +282,10 @@ def main():
     elif a[:1] == ['unpack']:
         unpack(a[1], a[2])
     elif a[:1] == ['pack']:
-        hook = '--hook' in a
-        a = [x for x in a if x != '--hook']
+        hook, smm = '--hook' in a, '--smm' in a
+        a = [x for x in a if x not in ('--hook', '--smm')]
         opts = dict(zip(a[3::2], a[4::2]))
-        pack(a[1], a[2], opts.get('--setup'), opts.get('--date'), hook)
+        pack(a[1], a[2], opts.get('--setup'), opts.get('--date'), hook, smm)
     else:
         print(__doc__)
 

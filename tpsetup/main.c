@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only
- * tpsetup: text-mode BIOS setup for the ThinkPad 755CE/CD/CV/CX, in the style of a 486-era AMI Hi-Flex
+ * tpsetup: text-mode BIOS setup for IBM ThinkPad 7xx machines (755C/Cs and others), in the style of a 486-era AMI Hi-Flex
  * setup. It replaces the entry point of IBM's Easy-Setup (blob A); IBM's graphical Easy-Setup is
  * kept inside as an lh5 payload and is launched from the "EASY-SETUP" item.
  *
@@ -105,13 +105,16 @@ static void sfmt(char *o, const char *f, const u32 *a) {
 #define SFMT(buf, f, ...) do { u32 _v[] = { 0, ##__VA_ARGS__ }; sfmt(buf, f, _v + 1); } while (0)
 
 /* which ThinkPad: picked by the BIOS part number at F000:0000.
- * kind: MK_CE = 755CE/CD/CV/CX (512 KB chip, window sel 3 -> 00000 .. 0 -> 60000, chipset idx 20Fh too);
+ * kind: MK_CE = 512 KB-chip models (91G2006, window sel 3 -> 00000 .. 0 -> 60000, chipset idx 20Fh too);
  *       MK_C  = 755C and 355/360 (256 KB chip, sel 0 -> 00000, sel 1 -> 20000, idx 200h only, as their BIOS does);
  *       MK_UNK = 750 family and anything else (other chipset: no flash access). */
 enum { MK_UNK, MK_CE, MK_C };
+#ifndef NAME_91G2006
+#define NAME_91G2006 "91G2006"      /* name of the 512 KB-chip model, set by the build that supports it */
+#endif
 struct machine { const char *pn, *name; int kind; u8 model, rw; };   /* model = byte at F000:FFFE; rw = settings writes checked on hardware */
 static const struct machine machines[] = {
-    { "91G2006", "755CE/CD/CV/CX", MK_CE,  0xFC, 1 },
+    { "91G2006", NAME_91G2006,     MK_CE,  0xFC, 1 },
     { "91G1533", "755C/755Cs",     MK_C,   0xF8, 1 },
     { "91G1534", "355/360",        MK_C,   0xF8, 0 },
     { "91G1719", "750/750C/750P",  MK_UNK, 0, 0 },
@@ -146,7 +149,7 @@ static int cpu_has_tsc(void) { u32 a, b, c, d; if (!has_cpuid()) return 0; cpuid
 static u32 rdtsc_lo(void) { u32 lo, hi; __asm__ volatile(".byte 0x0f,0x31" : "=a"(lo), "=d"(hi)); return lo; }
 
 /* CPU clock over a 50 ms PIT channel 2 window: TSC on the Pentium, LOOP count on the 486
- * (a taken LOOP is 7 clocks on the 486). The 755CE/CD/CV/CX came as 486DX4-100 or Pentium 75. */
+ * (a taken LOOP is 7 clocks on the 486). These machines came with a 486DX4 or a Pentium. */
 static u32 cpu_mhz_raw(void) {
     u32 n = 0, t0 = 0, t1 = 0; u16 cnt = 59659;
     int tsc = cpu_has_tsc();
@@ -272,7 +275,7 @@ static int smi_dead;          /* stays busy every time: stop asking (else startu
 static int sm(struct smreq *r, u16 bx) {
     int i, ah = 0x86;
     if (M->kind == MK_UNK) return 0x86;  /* unknown machine: never poke a port we are not sure of */
-    /* 755CE/CD/CV/CX: SMI port from CMOS 7E/7Fh. 755C and 360: their POST fixes the SMI trap at 15EEh
+    /* MK_CE models: SMI port from CMOS 7E/7Fh. 755C and 360: their POST fixes the SMI trap at 15EEh
        (chipset idx 103h, F000:0E1F in 91G1533) and PS2.EXE calls 15EEh directly; CMOS 7E/7Fh means something else there */
     if (!smi_port) smi_port = M->kind == MK_C ? 0x15EE : (cmos_read(0x7E) | (cmos_read(0x7F) << 8));
     if (!smi_port || smi_port == 0xFFFF || smi_dead) return 0x86;
@@ -305,7 +308,6 @@ enum {
     S_C_VEXP, S_C_STBY, S_C_LOWB, S_C_SLED, S_C_KRATE, S_C_TPOINT, S_C_AUDIO, S_C_AIRQ, S_C_VOL,
     S_C_SPD0, S_C_SPD1, S_C_SPD2, S_C_SPD3, S_C_HDD0, S_C_HDD1, S_C_HDD2, S_C_HDD3,
     S_C_LCD0, S_C_LCD1, S_C_LCD2, S_C_LCD3, S_C_SUS0, S_C_SUS1, S_C_SUS2, S_C_SUS3, S_C_DDC,
-    S_C_SUMT,      /* tpsetup's own: boot summary delay, CMOS 7Dh (unused by IBM; bit 7 = set by us) */
     /* not stored: the profile picker and four rows that show/edit the picked profile's S_C_SPDx/SUSx/LCDx/HDDx */
     S_C_PROF, S_C_PSPD, S_C_PSUS, S_C_PLCD, S_C_PHDD,
     S_NONE
@@ -324,8 +326,6 @@ static const char *const o_spd[] = { "Fast", "Medium", "Slow" };
 static const char *const o_kr[] = { "Normal", "Fast" };
 static const char *const o_irq[] = { "IRQ 5", "IRQ 10", "IRQ 11", "IRQ 15", "Disabled" };
 static const char *const o_prof[] = { "AC", "Battery High", "Battery Medium", "Battery Low" };
-static const char *const o_sumt[] = { "2 s", "3 s", "5 s", "10 s", "15 s", "20 s", "30 s" };
-static const u8 sumt_s[] = { 2, 3, 5, 10, 15, 20, 30 };
 static const char *const o_vol[] = { "0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10" };
 
 struct setting {
@@ -389,7 +389,7 @@ static const struct setting set[] = {
     HDR("Ports and Devices"),
     L("Parallel Port", S_LPT_EN, o_ed, "Turn the parallel port on or off (PS2 PARallel)."),
     L("Parallel Port Address", S_LPT_ADDR, o_addr, "I/O address and IRQ of the parallel port. EPP cannot be used at 3BCh."),
-    L("Parallel Port Mode", S_LPT_MODE, o_mode, "Output only (SPP), bi-directional (PS/2) or EPP. The 755CE/CD/CV/CX has no ECP. Takes effect after restart."),
+    L("Parallel Port Mode", S_LPT_MODE, o_mode, "Output only (SPP), bi-directional (PS/2) or EPP (no ECP on these machines). Takes effect after restart."),
     L("Serial Port", S_SER, o_ed, "Turn the serial port on or off (PS2 SErial)."),
     L("Infrared Port", S_IR, o_ed, "Turn the infrared port on or off (PS2 IR)."),
     L("PC Card Slots", S_CARD, o_ed, "Power to the PC Card (PCMCIA) slots (PS2 CARD)."),
@@ -403,8 +403,6 @@ static const struct setting set[] = {
     L("Audio", S_C_AUDIO, o_ed, "Built-in audio on or off (PS2 AUdio)."),
     L("UltraBay Serial Device", S_C_DDC, o_ed, "Turn the serial device in the diskette drive bay (UltraBay) on or off (PS2 DDC)."),
     L("Audio IRQ", S_C_AIRQ, o_irq, "Interrupt for the built-in audio. IRQ 15 can conflict with the PC Card slots under OS/2."),
-    HDR("Startup"),
-    L("Boot Summary Delay", S_C_SUMT, o_sumt, "How long the summary screen at power-on waits for F1 (setup) before booting. Enter boots at once."),
 };
 #define NSET (int)(sizeof(set) / sizeof(set[0]))
 static int val[S_NONE], orig[S_NONE];
@@ -445,12 +443,12 @@ static int c_check(void) { return c_crc() == ((cmos_read(0x32) << 8) | cmos_read
 static void c_fix(void) { u16 c = c_crc(); cmos_write(0x32, c >> 8); cmos_write(0x33, c & 0xFF); cmos_write(0x40, c_sum()); }
 static void c_rmw(u8 reg, u8 mask, u8 v) { cmos_write(reg, (cmos_read(reg) & ~mask) | (v & mask)); }
 static int c_bit(u8 reg, u8 mask) { return (cmos_read(reg) & mask) != 0; }
-/* boot summary delay in seconds: CMOS 7Dh bit 7 = ours, bits 0-4 = seconds (2-30); IBM's 00 = default 5 */
-static int boot_delay(void) {
-    u8 c = cmos_read(0x7D);
-    int t = c & 0x1F;
-    return !(c & 0x80) || t < 2 ? 5 : t > 30 ? 30 : t;
-}
+/* boot summary delay in seconds, fixed when the ROM is built (build.sh BOOT_DELAY=n). NOT kept in CMOS:
+ * 7Dh looked unused but belongs to IBM's startup sequence (writing it gave POST error 185). */
+#ifndef BOOT_DELAY
+#define BOOT_DELAY 5
+#endif
+static int boot_delay(void) { return BOOT_DELAY < 1 ? 1 : BOOT_DELAY > 60 ? 60 : BOOT_DELAY; }
 static int c_read(int id) {
     u8 c;
     if (id >= S_C_SPD0 && id <= S_C_SPD3) { c = cmos_read(0x50 + id - S_C_SPD0); return c >= 3 && c <= 5 ? c - 3 : -1; }
@@ -482,7 +480,6 @@ static int c_read(int id) {
     case S_RI: return (cmos_read(0x43) & 7) == 0;
     case S_LBAT: return c_bit(0x42, 8);
     case S_C_DDC: return !c_bit(0x47, 2);
-    case S_C_SUMT: { int i, s = boot_delay(); for (i = 0; i < 6 && sumt_s[i] < s; i++) ; return i; }
     case S_C_PROF: return 0;
     case S_C_PSPD: return c_read(S_C_SPD3) < 0 ? -1 : 0;
     case S_C_PSUS: case S_C_PLCD: case S_C_PHDD: return c_read(S_C_HDD3) < 0 ? -1 : 0;
@@ -517,7 +514,6 @@ static int c_write(int id) {
     case S_RI: c_rmw(0x43, 7, v ? 0 : 7); break;
     case S_LBAT: c_rmw(0x42, 8, v ? 8 : 0); break;
     case S_C_DDC: c_rmw(0x47, 2, v ? 0 : 2); break;
-    case S_C_SUMT: cmos_write(0x7D, 0x80 | sumt_s[v]); break;
     default: return 0x86;
     }
     c_fix();
@@ -549,7 +545,7 @@ static int read_setting(int id) {
     case S_MODE3X: if (smget(&r, 0x100C, 0)) return -1; return r.ecx & 1;
     case S_BRIGHT: if (smget(&r, 0x4102, 0)) return -1; return r.ecx & 1;
     case S_LPT_EN: case S_LPT_ADDR: case S_LPT_MODE: {
-        /* 755CE/CD/CV/CX: CMOS 23h (PS2.EXE does the same): bit0 enable, bits1-3 address 08=3BC 0A=378 04=278,
+        /* MK_CE models: CMOS 23h (PS2.EXE does the same): bit0 enable, bits1-3 address 08=3BC 0A=378 04=278,
            bits4-5 mode 00 output only, 10 bi-directional, 30 EPP */
         u8 c = cmos_read(0x23), a = c & 0x0E, m = c & 0x30;
         if (M->kind != MK_CE) return -1;
@@ -1042,7 +1038,7 @@ static const struct { u16 code; const char *what; } post_msgs[] = {
 };
 static int nerr;
 static u16 errs[5];
-/* POST error log: INT 15h AX=2100h -> BX = count, ES:DI = list of words (755C F000:8F81: EBDA:0018; the CE is the same) */
+/* POST error log: INT 15h AX=2100h -> BX = count, ES:DI = list of words (755C F000:8F81: EBDA:0018) */
 static void read_post_errors(void) {
     struct regs r = {0};
     u32 i, n;
@@ -1225,7 +1221,7 @@ static void dump_bios(void) {
     u32 i;
     if (!lba) { message("This floppy has no OLDBIOS.BIN.", "Rebuild the test disk."); return; }
     if (M->kind == MK_UNK || peekb(0xFFFFE) != M->model) {
-        message("Dumping is not supported on this model yet.", "Known: 755CE/CD/CV/CX, 755C/Cs, 355/360.");
+        message("Dumping is not supported on this model yet.", "Known: 755C/Cs, 355/360 and the 512 KB models.");
         return;
     }
     header("Dump BIOS flash to OLDBIOS.BIN");

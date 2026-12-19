@@ -4,28 +4,36 @@ Releases are 755C/755Cs (BIOS 91G1533) flash diskettes, built from IBM's `sytps1
 Each one is named after the BIOS date it sets, and was flashed and tested on real hardware before release.
 Write it with RawWrite for Windows (or `dd`) and check the SHA-256 first.
 
+## 2026-12-19: no-battery flasher on all releases
+
+All three release diskettes now carry the patched flasher, which runs without a battery pack (AC only).
+The BIOS files on them are byte for byte the ones that were tested; only 2 bytes of `UPDTFLSH.EXE` changed.
+New SHA-256s are in [releases/SHA256SUMS](releases/SHA256SUMS).
+
 ## Unreleased (built, not yet tested on hardware)
 
+- **12/19/99:** the boot summary waits a fixed time again (set when the ROM is built, default 5 s).
+- **12/18/99 (test build, withdrawn):** a Boot Summary Delay option in Advanced Setup. Flashed, and the boot
+  screen, the error handling and the no-battery flasher all worked. But the option stored its value in
+  CMOS 7Dh, which IBM's BIOS uses itself: POST error 185 (it cleared after a restart), and the delay read
+  back wrong. The option was removed.
 - **12/17/99:** fix for 8 GB CompactFlash cards and drives over 4.2 GB. Drives with 16 heads and more than 8192
   cylinders are set to 15 heads, which gives 240 logical heads and about 7.9 GB.
-- **12/16/99:**
-  - No-battery flasher: IBM's flasher no longer insists on a charged battery pack. Keep AC plugged in.
-  - The boot screen is the summary only, with a countdown: F1 opens setup, Enter boots right away.
-- **12/18/99:** Boot Summary Delay setting (2-30 s) in Advanced Setup, stored in CMOS 7Dh.
-- 12/15/99: summary screen at the end of POST; POST errors go straight to IBM's Easy-Setup.
+- **12/16/99:** the boot screen is the summary only, with a countdown: F1 opens setup, Enter boots right away.
+- **12/15/99:** summary screen at the end of POST; POST errors go straight to IBM's Easy-Setup.
   Fixes a near-call/far-return trap in IBM's setup launcher.
 - Better lh5 compressor: about 1 KB more room in the ROM.
 
 ## 755C 12/14/99: tpsetup + fast Easy-Setup
 
-[`755c-tpsetup-121499.img`](https://github.com/csulaguy/thinkpad-755c-bios/raw/main/releases/755c-tpsetup-121499.img) (download), SHA-256 `0e3cd94d0f8f658fcf23e5149a0c4bab68b6e8852d44db4b4e25f5f54ddd9b8e`
+[`755c-tpsetup-121499.img`](https://github.com/csulaguy/thinkpad-755c-bios/raw/main/releases/755c-tpsetup-121499.img) (download), SHA-256 `8195da5319a98336b234d7d1493bbc585e75c59415397ff0343c7e173089b1a9`
 
 - Everything in 12/13/99.
 - IBM's Easy-Setup without its animation delays: six delay calls removed, so the icons respond at once.
 
 ## 755C 12/13/99: tpsetup in ROM
 
-[`755c-tpsetup-121399.img`](https://github.com/csulaguy/thinkpad-755c-bios/raw/main/releases/755c-tpsetup-121399.img) (download), SHA-256 `3ab0bbd25071b62361ce38aff15d616e1f7e821726aed0db5bfe81a0b8ef9dd9`
+[`755c-tpsetup-121399.img`](https://github.com/csulaguy/thinkpad-755c-bios/raw/main/releases/755c-tpsetup-121399.img) (download), SHA-256 `2eb41fb0a3a87e1355dd36b71d8ec60d75211cad2653d65e9a591e53216963ec`
 
 - F1 at power-on opens tpsetup, an AMI-style text setup, instead of IBM's Easy-Setup.
 - tpsetup's EASY-SETUP item starts IBM's graphical Easy-Setup (Password and Startup work).
@@ -36,8 +44,9 @@ Write it with RawWrite for Windows (or `dd`) and check the SHA-256 first.
 
 ## 755C 12/12/99: date only (recovery)
 
-[`755c-dateonly-121299.img`](https://github.com/csulaguy/thinkpad-755c-bios/raw/main/releases/755c-dateonly-121299.img) (download), SHA-256 `16cdf0a90746079b14a84d345df950a66f8662aa01f624386ef74ccceefe64f1`
+[`755c-dateonly-121299.img`](https://github.com/csulaguy/thinkpad-755c-bios/raw/main/releases/755c-dateonly-121299.img) (download), SHA-256 `91b2cfb2f67ca9fafbddf198ede0102dfdafdd07b914563421d22a553aac92bf`
 
 - IBM's own BIOS with only the date changed (02/15/96 to 12/12/99), so IBM's flasher accepts it.
+- Flashes without a battery pack, like the others.
 - Use it to go back to IBM's setup from any of the tpsetup images. It's older than them, so the flasher warns
   "downlevel"; answer Y.

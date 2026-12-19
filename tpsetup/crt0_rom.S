@@ -105,7 +105,7 @@ caller_ss:	.word 0
 payload_len:	.long 0		/* patched by mkblob.py */
 payload_unp:	.long 0
 	.globl payload_pn
-payload_pn:	.ascii "91G2006\0"	/* part number of the machine whose Easy-Setup is the payload (mkblob.py) */
+payload_pn:	.ascii "91G1533\0"	/* part number of the machine whose Easy-Setup is the payload (mkblob.py) */
 in_eax:	.long 0
 in_ebx:	.long 0
 in_ecx:	.long 0

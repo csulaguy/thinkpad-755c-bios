@@ -1,5 +1,5 @@
 ; SPDX-License-Identifier: GPL-2.0-only
-; Boot floppy: load IBM Easy-Setup (blobA) to 1000:0000 and far-call it.
+; Boot floppy: load IBM Easy-Setup (the unpacked module) to 1000:0000 and far-call it.
 [org 0x7c00]
 [bits 16]
 NSECT equ 506

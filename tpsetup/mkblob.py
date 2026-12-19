@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-only
 """Make the setup blob: tpsetup.bin (code+data) padded to _end_image, then IBM's Easy-Setup as a raw lh5 stream.
-   mkblob.py tpsetup.elf tpsetup.bin IBM_setup.bin OUT.bin [PARTNO]   (PARTNO default 91G2006 = 755CE/CD/CV/CX)"""
+   mkblob.py tpsetup.elf tpsetup.bin IBM_setup.bin OUT.bin [PARTNO]   (PARTNO default 91G1533 = 755C/Cs)"""
 import subprocess, struct, sys, os
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'tools'))
 import lh5
 elf, binf, ibm, out = sys.argv[1:5]
-pn = (sys.argv[5] if len(sys.argv) > 5 else '91G2006').encode()
+pn = (sys.argv[5] if len(sys.argv) > 5 else '91G1533').encode()
 assert len(pn) == 7
 syms = {}
 for line in subprocess.run(['nm', elf], capture_output=True, text=True).stdout.splitlines():

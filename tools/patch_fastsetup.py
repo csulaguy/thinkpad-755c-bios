@@ -4,9 +4,9 @@
 
   patch_fastsetup.py IN_setup.bin OUT_setup.bin
 
-Works on the 755CE/CD/CV/CX Easy-Setup (blobA) and the 755C/Cs one (0015000_e1): the model is picked
+Works on the 755C/Cs Easy-Setup (0015000_e1) and on one other 7xx Easy-Setup build: the build is picked
 by where the delay routine sits. The delay routine (AX x ~48 ms, timed by port 61h refresh toggles) is
-1000:C819 (CE) / 1000:C787 (755C); the 755C call sites were found by matching the CE's code around them.
+1000:C787 on the 755C (1000:C819 on the other build).
 AX=0 would loop 65536 times, so the calls are replaced with NOPs instead.
 Every patch checks the original bytes first.
 """

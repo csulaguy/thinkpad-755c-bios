@@ -114,7 +114,7 @@ flash_grab:
 	inw	$0x26, %ax
 	pushw	%ax			/* saved 200h */
 	movw	$0x20F, %ax
-	cmpl	$0, 16(%ebp)		/* ce_chipset: only the 755CE/CD/CV/CX BIOS touches 20Fh */
+	cmpl	$0, 16(%ebp)		/* ce_chipset: only the 512 KB-chip BIOS (91G2006) touches 20Fh */
 	je	1f
 	outw	%ax, $0x24
 	inw	$0x26, %ax

@@ -5,7 +5,7 @@
   fl1c.py check  IMAGE
   fl1c.py unpack IMAGE OUTDIR    -> OUTDIR/<part>_e0.bin, _e1.bin (Easy-Setup), _e2.bin, decoded
   fl1c.py pack  BASE.FL1 OUT.FL1 [--setup RAW_SETUP.bin] [--date MM/DD/YY] [--hook]
-  --hook: 755C only, run entry 1 at the end of every POST (tpsetup boot screen), see hook_755c()
+  --hook: 755C and 355/360: run entry 1 at the end of every POST (tpsetup boot screen), see hook_post()
 
 Layout: 00000 bank 0 (E000), 10000 bank 1 (F000), 20000 compressed area (window sel 1: E000 = 20000-2FFFF,
 F000 = 30000-3FFFF). Directory at 20000: three (far ptr, len) entries, the BIOS launcher (F000:8589) reads
@@ -75,18 +75,26 @@ def check(path):
 # a far frame (push cs). After setup, F1STUB undoes de0a (call dda5) and boots (bx=0) instead of
 # IBM's post-setup path. BOOTSTUB tells tpsetup "boot screen" with "TPBS" at 0:04F0 (BIOS ICA).
 HOOK_AT = 0xEBA0              # bank 1 padding before the fixed INT 13h entry at F000:EC59 (zeros)
-LAUNCH, DDA5 = 0x8C83, 0xDDA5
+# per BIOS: boot point (xor bx,bx; jmp ret), F1 call to the setup launcher, the call after it, launcher, IDENTIFY use.
+# The 360's POST is the 755C's code shifted (the drive table builder is byte-identical).
+HOOK_SITES = {
+    b'91G1533': dict(boot=0x6721, f1=0x6753, after=0xDDA5, launch=0x8C83, cf=0xBC12),   # 755C/755Cs
+    b'91G1534': dict(boot=0x6F2B, f1=0x6F5D, after=0xDE2D, launch=0x90A4, cf=0xBC9A),   # 355/360
+}
 
 
 def _rel(frm, to):
     return ((to - frm) & 0xFFFF).to_bytes(2, 'little')
 
 
-def hook_755c(img):
+def hook_post(img):
     b1 = 0x10000
-    assert img[0:7] == b'91G1533', "POST hooks are for the 755C BIOS (91G1533) only"
-    assert img[b1 + 0x6721:b1 + 0x6725] == bytes.fromhex('33dbeb42'), "6721 not as expected"
-    assert img[b1 + 0x6753:b1 + 0x6756] == bytes.fromhex('e82d25'), "6753 not as expected"
+    assert bytes(img[0:7]) in HOOK_SITES, "POST hooks: known for the 755C (91G1533) and 355/360 (91G1534) only"
+    h = HOOK_SITES[bytes(img[0:7])]
+    BOOT, F1, DDA5, LAUNCH, CF = h['boot'], h['f1'], h['after'], h['launch'], h['cf']
+    assert img[b1 + BOOT:b1 + BOOT + 4] == bytes.fromhex('33dbeb42'), f"{BOOT:04X} not as expected"
+    assert img[b1 + F1:b1 + F1 + 3] == b'\xe8' + _rel(F1 + 3, LAUNCH), f"{F1:04X} is not call {LAUNCH:04X}"
+    assert img[b1 + F1 + 3:b1 + F1 + 6] == b'\xe8' + _rel(F1 + 6, DDA5), f"{F1 + 3:04X} is not call {DDA5:04X}"
     # all registers are kept: POST's BP points at its stack frame, and setup returns with DS=ES=1000
     boot = bytearray(bytes.fromhex('601e0631c08ed8c706f0045450c706f204425 3'.replace(' ', '')))
     boot += b'\x0e\xe8'; boot += _rel(HOOK_AT + len(boot) + 2, LAUNCH)
@@ -114,10 +122,10 @@ def hook_755c(img):
     stubs = boot + f1 + cf
     assert not any(img[b1 + HOOK_AT - 16:b1 + HOOK_AT + len(stubs) + 16]), "hook area not free"
     img[b1 + HOOK_AT:b1 + HOOK_AT + len(stubs)] = stubs
-    img[b1 + 0x6721:b1 + 0x6725] = b'\xe8' + _rel(0x6724, HOOK_AT) + b'\xc3'
-    img[b1 + 0x6753:b1 + 0x6756] = b'\xe8' + _rel(0x6756, f1_at)
-    assert img[b1 + 0xBC12:b1 + 0xBC15] == bytes.fromhex('bf007c'), "BC12 not as expected"
-    img[b1 + 0xBC12:b1 + 0xBC15] = b'\xe8' + _rel(0xBC15, cf_at)
+    img[b1 + BOOT:b1 + BOOT + 4] = b'\xe8' + _rel(BOOT + 3, HOOK_AT) + b'\xc3'
+    img[b1 + F1:b1 + F1 + 3] = b'\xe8' + _rel(F1 + 3, f1_at)
+    assert img[b1 + CF:b1 + CF + 3] == bytes.fromhex('bf007c'), f"{CF:04X} not as expected"
+    img[b1 + CF:b1 + CF + 3] = b'\xe8' + _rel(CF + 3, cf_at)
     print(f"POST hooks: boot screen F000:{HOOK_AT:04X}, F1/errors F000:{f1_at:04X}, CF heads F000:{cf_at:04X} ({len(stubs)} bytes)")
 
 
@@ -167,7 +175,7 @@ def pack(base, out, setup=None, date=None, hook=False):
             img[s:s + 8] = new
         print(f"date {old.decode()} -> {date} at {', '.join(f'{s:05x}' for s in sites)}")
     if hook:
-        hook_755c(img)
+        hook_post(img)
     fix_sums(img)
     assert sums(img) == [0, 0, 0]
     open(out, 'wb').write(img)

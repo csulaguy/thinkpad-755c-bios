@@ -16,7 +16,8 @@ New SHA-256s are in [releases/SHA256SUMS](releases/SHA256SUMS).
   first patch missed. `patch_nobattery.py` now patches both (2 more bytes).
 - **355/360, 01/01/97:** tpsetup in ROM for the 360 (F1), built with `make360.sh`. The 360's CMOS map turned out
   identical to the 755C's (checked with PS2 on a 360CSE), so its settings are writable; Speaker Indicator and EPP
-  are hidden because the 360 doesn't have them. No boot summary screen on the 360 yet.
+  are hidden because the 360 doesn't have them. The POST hooks are ported too (the 360's POST is the 755C's
+  code at shifted addresses): boot summary screen, POST errors straight to Easy-Setup, and the 8 GB CF fix.
 - **12/22/99:** the ROM build leaves out the other models' settings code: 2.9 KB free in the 755C ROM instead of 0.8 KB.
 - **12/21/99:**
   - Boot Summary Delay is a setup option again (Advanced Setup > Startup, 2-30 s), now stored in CMOS 76h.

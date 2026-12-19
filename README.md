@@ -57,8 +57,8 @@ New images go into `releases/` only after they have been flashed and checked on 
 | tpsetup in ROM (F1) | **flashed and working** | built (`make360.sh`), not yet flashed |
 | Easy-Setup without animation delays | **flashed and working** | not yet |
 | Flashing without a battery pack | **flashed and working** | same flasher, untested |
-| Boot summary screen with countdown | **flashed and working** (12/18/99 test build) | no |
-| 8 GB CompactFlash geometry fix | built, waiting for a CF card to test | no |
+| Boot summary screen with countdown | **flashed and working** (12/18/99 test build) | built, not yet flashed |
+| 8 GB CompactFlash geometry fix | built, waiting for a CF card to test | built |
 
 See [docs/progress.md](docs/progress.md) for the full history and [docs/755c.md](docs/755c.md) for the
 technical notes.

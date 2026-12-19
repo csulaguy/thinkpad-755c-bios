@@ -1,7 +1,7 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-2.0-only
 # Build a 355/360 flash diskette (IBM BIOS 91G1534) with tpsetup in ROM (F1). SETUP=none: date only.
-# No POST hooks yet on the 360: no boot summary screen, F1 goes through IBM's own launcher.
+# POST hooks as on the 755C (fl1c.py --hook): boot summary screen, F1/errors, 8 GB CF fix.
 #   make360.sh STOCK.FL1 SYTPS143.IMG MM/DD/YY OUT.img
 # STOCK.FL1    IBM's $0014000.FL1 (91G1534, 02/21/96), from your own sytps143 diskette
 # SYTPS143.IMG IBM's BIOS update diskette image (the flasher, UPDTFLSH.EXE, stays IBM's)
@@ -13,7 +13,7 @@ T=$(dirname "$0")
 [ $# -eq 4 ] || { sed -n 3,8p "$0"; exit 1; }
 S=${SETUP:-$T/../tpsetup/out/setup_360.bin}
 if [ "$S" = none ]; then python3 -I "$T/fl1c.py" pack "$1" "$4.FL1" --date "$3"
-else python3 -I "$T/fl1c.py" pack "$1" "$4.FL1" --setup "$S" --date "$3"; fi
+else python3 -I "$T/fl1c.py" pack "$1" "$4.FL1" --setup "$S" --date "$3" --hook; fi
 cp "$2" "$4"
 MTOOLS_SKIP_CHECK=1 mcopy -o -i "$4" "$4.FL1" '::$0014000.FL1'
 MTOOLS_SKIP_CHECK=1 mcopy -n -i "$4" '::$0014000.FL1' "$4.chk"

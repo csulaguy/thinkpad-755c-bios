@@ -21,9 +21,11 @@ against [releases/SHA256SUMS](releases/SHA256SUMS) first.
 
 | image | what | tested |
 |---|---|---|
-| `755c-tpsetup-121499.img` (flasher) | **755C/755Cs flash disk:** tpsetup in ROM (F1), IBM Easy-Setup inside it without the animation delays. BIOS date 12/14/99 | flashed and working |
-| `755c-dateonly-121299.img` (recovery) | 755C/755Cs flash disk: IBM's BIOS with only the date changed to 12/12/99. The way back from a tpsetup ROM | flashed and working |
-| `tpsetup-floppy.img` (test floppy) | tpsetup boot floppy for the 755C/Cs and 755CE/CD/CV/CX. Writes nothing to the flash chip | runs on both |
+| `755c-tpsetup-121499.img` (flasher, latest) | **755C/755Cs:** tpsetup in ROM (F1), IBM Easy-Setup inside it without the animation delays. BIOS date 12/14/99 | flashed and working |
+| `755c-tpsetup-121399.img` | 755C/755Cs: tpsetup in ROM, Easy-Setup with IBM's animations. BIOS date 12/13/99 | flashed and working |
+| `755c-dateonly-121299.img` (recovery) | 755C/755Cs: IBM's BIOS with only the date changed to 12/12/99. The way back from a tpsetup ROM | flashed and working |
+
+See [CHANGELOG.md](CHANGELOG.md) for what changed in each one, and the GitHub Releases page for downloads.
 
 To flash: boot the flash disk, answer the prompts, press Y, then power off and on with the disk still in
 the drive. IBM's flasher only flashes a BIOS with a different date. With an older date it warns

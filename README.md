@@ -31,11 +31,11 @@ removed (see below). Each BIOS image is unchanged from the version that was test
 ### 355/360 (BIOS 91G1534) only
 
 These are for the ThinkPad 355/360 family. **Don't use them on a 755C** (IBM's flasher picks the BIOS file by model,
-but keep it simple: one disk per machine). They are testing builds: not yet confirmed on real hardware in this form.
+but keep it simple: one disk per machine).
 
 | image | what | status |
 |---|---|---|
-| [`360-tpsetup-010297.img`](https://github.com/csulaguy/thinkpad-755c-bios/raw/main/releases/360-tpsetup-010297.img) | **355/360:** tpsetup in ROM (F1), the 360's own Easy-Setup without animation delays, boot summary screen, POST errors to Easy-Setup, 8 GB CF fix, no-battery flasher. BIOS date 01/02/97 | testing |
+| [`360-tpsetup-010297.img`](https://github.com/csulaguy/thinkpad-755c-bios/raw/main/releases/360-tpsetup-010297.img) | **355/360:** tpsetup in ROM (F1), the 360's own Easy-Setup without animation delays, boot summary screen, POST errors to Easy-Setup, 8 GB CF fix, no-battery flasher. BIOS date 01/02/97 | **flashed and working** (360CSE) |
 | [`360-restore-stock.img`](https://github.com/csulaguy/thinkpad-755c-bios/raw/main/releases/360-restore-stock.img) (recovery) | 355/360: IBM's original 02/21/96 BIOS with the no-battery flasher. The way back; the flasher warns "downlevel", answer Y | testing (stock BIOS) |
 
 Click an image name to download it. See [CHANGELOG.md](CHANGELOG.md) for what changed in each one.
@@ -64,10 +64,10 @@ New images go into `releases/` only after they have been flashed and checked on 
 |---|---|---|
 | Unpack/repack flash image | done | done (same format as the 755C) |
 | tpsetup from a boot floppy | done, settings writable | done, settings writable (CMOS map checked with PS2 on a 360CSE) |
-| tpsetup in ROM (F1) | **flashed and working** | built (`make360.sh`), not yet flashed |
-| Easy-Setup without animation delays | **flashed and working** | not yet |
-| Flashing without a battery pack | **flashed and working** | same flasher, untested |
-| Boot summary screen with countdown | **flashed and working** (12/18/99 test build) | built, not yet flashed |
+| tpsetup in ROM (F1) | **flashed and working** | **flashed and working** (360CSE) |
+| Easy-Setup without animation delays | **flashed and working** | **flashed and working** |
+| Flashing without a battery pack | **flashed and working** | patched (second battery check) |
+| Boot summary screen with countdown | **flashed and working** (12/18/99 test build) | **flashed and working** |
 | 8 GB CompactFlash geometry fix | built, waiting for a CF card to test | built |
 
 See [docs/progress.md](docs/progress.md) for the full history and [docs/755c.md](docs/755c.md) for the
@@ -144,7 +144,7 @@ is not affiliated with, endorsed by or supported by IBM or Lenovo.
 Everything here is provided as is, with no warranty of any kind. Flashing a BIOS can make a machine
 unbootable, and flashing without a battery removes IBM's last protection against a power cut. You use these files at your own risk. **The author is not responsible if you brick your machine.**
 Every 755C image in `releases/` was flashed and tested successfully on the author's own hardware before it was
-published. The 355/360 images are marked as testing builds until they have been. That doesn't guarantee it works on yours: check the SHA-256, keep a recovery disk, and only flash
+published. The 355/360 tpsetup image was flashed and tested on a 360CSE; the 360 recovery disk is marked as testing. That doesn't guarantee it works on yours: check the SHA-256, keep a recovery disk, and only flash
 a machine that passes IBM's POST.
 
 ## License

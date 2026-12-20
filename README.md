@@ -20,12 +20,12 @@ flasher requires.
 Write them to a 1.44 MB floppy with **RawWrite for Windows** (or `dd` on Linux). Check the SHA-256
 against [releases/SHA256SUMS](releases/SHA256SUMS) first.
 
-All three diskettes **flash without a battery pack**: their copy of IBM's flasher has the battery check
+All these diskettes **flash without a battery pack**: their copy of IBM's flasher has the battery check
 removed (see below). Each BIOS image is unchanged from the version that was tested.
 
 | image | what | tested |
 |---|---|---|
-| [`7xx-tpsetup-755c-122299-360-010297.img`](https://github.com/csulaguy/thinkpad-755c-bios/raw/main/releases/7xx-tpsetup-755c-122299-360-010297.img) (**one disk for both**, latest) | **755C/755Cs and 355/360:** IBM's flasher picks the right BIOS by model. 755C 12/22/99: tpsetup, fast Easy-Setup, boot summary with settable delay (2-30 s), live clock, port names, CF fix. 360 01/02/97: same as `360-tpsetup-010297.img`. 750 files are IBM's, untouched | flashed OK on a 755C and a 360CSE |
+| [`7xx-tpsetup-755c-122299-360-010297-750-010497.img`](https://github.com/csulaguy/thinkpad-755c-bios/raw/main/releases/7xx-tpsetup-755c-122299-360-010297-750-010497.img) (**one disk for all three**, latest) | **755C/755Cs, 355/360 and 750/750C/750P:** IBM's flasher picks the right BIOS by model. 755C 12/22/99: tpsetup, fast Easy-Setup, boot summary with settable delay (2-30 s), live clock, port names, CF fix. 360 01/02/97: same as `360-tpsetup-010297.img`. 750 01/04/97: tpsetup with the 750's Advanced Setup, boot summary, fast Easy-Setup (see below) | each BIOS on it flashed OK: 755C, 360CSE, 750 |
 | [`755c-tpsetup-121499.img`](https://github.com/csulaguy/thinkpad-755c-bios/raw/main/releases/755c-tpsetup-121499.img) | **755C/755Cs:** tpsetup in ROM (F1), IBM Easy-Setup inside it without the animation delays. BIOS date 12/14/99 | flashed and working |
 | [`755c-tpsetup-121399.img`](https://github.com/csulaguy/thinkpad-755c-bios/raw/main/releases/755c-tpsetup-121399.img) | 755C/755Cs: tpsetup in ROM, Easy-Setup with IBM's animations. BIOS date 12/13/99 | flashed and working |
 | [`755c-dateonly-121299.img`](https://github.com/csulaguy/thinkpad-755c-bios/raw/main/releases/755c-dateonly-121299.img) (recovery) | 755C/755Cs: IBM's BIOS with only the date changed to 12/12/99. The way back from a tpsetup ROM | flashed and working |
@@ -60,15 +60,12 @@ installed.
 
 ### 750/750C/750P (BIOS 91G1719)
 
-For the ThinkPad 750 family only. **Don't use it on a 755C or a 360:** the other BIOS files on this disk are IBM's
-stock ones, so the flasher would put IBM's BIOS back on those machines.
+The 750's BIOS is on the combined disk above (`7xx-tpsetup-755c-122299-360-010297-750-010497.img`), BIOS date 01/04/97: tpsetup in ROM (F1) with Advanced Setup
+for the 750's CMOS settings, boot summary screen with countdown, the 750's Easy-Setup without animation delays, POST hooks.
+The SMM module is packed with lh5 to make room (IBM's decoder unpacks it into SMRAM). **Flashed and working on a 750.**
 
-| image | what | status |
-|---|---|---|
-| [`750-tpsetup-010497.img`](https://github.com/csulaguy/thinkpad-755c-bios/raw/main/releases/750-tpsetup-010497.img) | **750/750C/750P:** tpsetup in ROM (F1) with Advanced Setup for the 750's CMOS settings, boot summary screen with countdown, the 750's Easy-Setup without animation delays, POST hooks. The SMM module is packed with lh5 to make room (IBM's decoder unpacks it into SMRAM). No-battery flasher. BIOS date 01/04/97 | **flashed and working** on a 750 |
-
-Not in this release yet: audio on/off from Advanced Setup (through the 750's SMAPI). That build (01/05/97) hasn't been
-flashed. How the 750's BIOS differs, and every change made to it, is in [docs/750.md](docs/750.md). Build it yourself with
+Next: audio on/off in Advanced Setup (the 750's CS4248 audio, through its SMAPI). That build (01/05/97) is ready and goes
+into the combined disk once it has been flashed on a 750. How the 750's BIOS differs, and every change made to it, is in [docs/750.md](docs/750.md). Build it yourself with
 `tools/make750.sh`.
 
 ## Status (2026-12-20)

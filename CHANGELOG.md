@@ -4,18 +4,19 @@ Releases are 755C/755Cs (BIOS 91G1533), 355/360 (91G1534) and 750 (91G1719) flas
 Each one is named after the BIOS date it sets, and was flashed and tested on real hardware before release.
 Write it with RawWrite for Windows (or `dd`) and check the SHA-256 first.
 
-## 2026-12-20: first 750 release
+## 2026-12-20: one flash disk for the 755C, the 355/360 and the 750
 
-`750-tpsetup-010497.img`, SHA-256 `cf1c28f848b682c0a3e6506e9d8cb27e8ddff9c9ff6c1632adcce3c3618aadb1`
+`7xx-tpsetup-755c-122299-360-010297-750-010497.img`, SHA-256 `4192f7fca9b23de81fd3161f0c8a365f45b7a0a8c5378583eb83063c7a46cf00`
 
-For the 750/750C/750P (BIOS 91G1719), BIOS date 01/04/97. **Flashed and working on a 750.**
-- tpsetup in ROM (F1), with Advanced Setup for the 750's own CMOS layout (two checksums).
-- Boot summary screen with countdown, and the 750's Easy-Setup without the animation delays.
-- The SMM module is packed with lh5 to free 16.9 KB. IBM's decoder unpacks it into SMRAM.
+IBM's flasher picks the BIOS file by model, so this one disk now carries all three of our BIOSes. It replaces
+`7xx-tpsetup-755c-122299-360-010297.img`. Its 755C and 360 files are byte for byte the ones on that disk.
+- 750/750C/750P (BIOS 91G1719), BIOS date 01/04/97, **flashed and working on a 750**: tpsetup in ROM (F1) with Advanced
+  Setup for the 750's own CMOS layout (two checksums), boot summary screen with countdown, and the 750's Easy-Setup without
+  the animation delays. The SMM module is packed with lh5 to free 16.9 KB, and IBM's decoder unpacks it into SMRAM.
+- 755C 12/22/99 and 360 01/02/97: unchanged.
 - No-battery flasher.
 
-The other BIOS files on the disk are IBM's stock ones, so use it on a 750 only. Audio on/off (01/05/97) is built
-but not flashed yet, so it isn't in this release.
+Audio on/off for the 750 (01/05/97) is built but hasn't been flashed yet.
 
 Source only, no release yet: tpsetup 1.31 has a new two-column main menu, with Advanced Setup split into groups
 (Date and Time, Power Management, Display, Ports and Devices, Boot) and a new default color scheme. The release

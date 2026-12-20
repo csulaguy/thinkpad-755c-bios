@@ -64,6 +64,14 @@ The 750's BIOS is on the combined disk above (`7xx-tpsetup-755c-122299-360-01029
 for the 750's CMOS settings, boot summary screen with countdown, the 750's Easy-Setup without animation delays, POST hooks.
 The SMM module is packed with lh5 to make room (IBM's decoder unpacks it into SMRAM). **Flashed and working on a 750.**
 
+**Why the 750 needed extra work:** at first there wasn't enough room in the 750's flash for tpsetup. IBM stores the
+750's 50 KB SMM (power management) module raw, uncompressed, so the stock image has only 6,719 bytes free, against
+about 14 KB that tpsetup needs. The 755C and 360 BIOSes, a later design, store their modules compressed with lh5, and
+the 750's own BIOS already has IBM's lh5 decoder for Easy-Setup. So `tools/fl1c.py --smm` packs the SMM module with
+that same lh5 compression, which frees about 16.9 KB. IBM's own decoder unpacks it into SMRAM at boot, and the
+unpacked result is byte for byte IBM's original module. That made room for the full tpsetup build, the same one the 755C and 360
+get, and it works on the real machine: POST, power management and suspend/resume all run normally.
+
 Next: audio on/off in Advanced Setup (the 750's CS4248 audio, through its SMAPI). That build (01/05/97) is ready and goes
 into the combined disk once it has been flashed on a 750. How the 750's BIOS differs, and every change made to it, is in [docs/750.md](docs/750.md). Build it yourself with
 `tools/make750.sh`.

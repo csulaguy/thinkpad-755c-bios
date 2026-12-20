@@ -16,7 +16,7 @@ img = bytearray(open(binf, 'rb').read())
 end = syms['_end_image']
 assert len(img) <= end, (len(img), end)
 img += bytes(end - len(img))
-assert end + 0x1000 < 0xF000, f"program too big: {end:#x}"
+assert end + 0x1000 <= 0xFFF0, f"program too big: {end:#x}"   # stack: SP = FFF0 grows down to the program; keep 4 KB (deepest chain measured with -fstack-usage: about 1.5 KB)
 raw = open(ibm, 'rb').read()
 stream = lh5.encode(raw)
 struct.pack_into('<II', img, syms['payload_len'], len(stream), len(raw))

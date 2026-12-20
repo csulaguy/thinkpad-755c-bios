@@ -45,13 +45,20 @@ V_PATCHES = [   # 750/750C/750P (000E000_e1): the 755C's six calls, matched by t
     (0x2CD2, "start-up device icon sequence, frame C: 0.7 s"),
     (0x2D0A, "start-up device icon sequence, end: 0.7 s"),
 ]
+S_PATCHES = [   # 760E/ED/EL (blob A of $001D000/$001E000/$0022000, identical in all three; delay routine 1000:CB0C)
+    (0xCE28, "icon animation (door, ambulance...): 3 frames x 0.5 s"),
+    (0x0A9C, "pause after every icon action: 0.5 s"),
+    (0x3465, "start-up device icon sequence, every frame (one routine, 345B): 0.7 s each"),
+    (0x3432, "start-up device icon sequence, end: 0.7 s"),
+]
 DELAY_SIG = bytes.fromhex('60b93200e807004875f761c3')
-MODELS = {0xC819: CE_PATCHES, 0xC787: C_PATCHES, 0xC447: T_PATCHES, 0xCACC: V_PATCHES}
+DELAY_SIG_760 = bytes.fromhex('60b93200e805004875f761c3')   # same routine, its inner call 2 bytes shorter
+MODELS = {0xC819: CE_PATCHES, 0xC787: C_PATCHES, 0xC447: T_PATCHES, 0xCACC: V_PATCHES, 0xCB0C: S_PATCHES}
 
 
 def main():
     d = bytearray(open(sys.argv[1], 'rb').read())
-    DELAY = next(a for a in MODELS if d[a:a + len(DELAY_SIG)] == DELAY_SIG)
+    DELAY = next(a for a in MODELS if d[a:a + len(DELAY_SIG)] in (DELAY_SIG, DELAY_SIG_760))
     for off, desc in MODELS[DELAY]:
         assert d[off] == E8, f"{off:#x}: not a CALL"
         tgt = (off + 3 + int.from_bytes(d[off + 1:off + 3], 'little', signed=True)) & 0xFFFF

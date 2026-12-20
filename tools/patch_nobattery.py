@@ -18,20 +18,34 @@ The 355/360 (submodel 63h, and the other models whose table entry sets the secon
 but call the twin check at 01BD:0C05 (linear 27D5h), same tests, same error codes:
   2830: mov cx,000Ah  ->  jmp 2860 (return 0 = OK)
 It does NOT check the AC adapter for you: keep it plugged in.
+
+760E/ED/EL flasher (UPDTFLSH.EXE of the 760 SVGA packages, unpacked DS=593Bh): its caller at unpacked 06E2 runs
+three checks in turn: power management (3D8:01EC), AC adapter (3D8:028A, "This process requires AC power") and
+battery (3D8:031C -> 412C on the 760, SMAPI 2100h/2101h: no pack -> "requires a charged battery", low ->
+"battery needs to be charged"). Only the battery check is skipped, the AC check stays:
+  06E7: jz 075A (74 71)  ->  jmp 075A (EB 71)    (the jz taken when the flag at DS:1B37 is clear)
 The file is EXEPACK-packed; the site sits in a literal run, so the bytes are patched in place.
 The patch checks its context first.
 """
 import sys
 
-PATCHES = [  # (context before, old bytes, new bytes)
-    (bytes.fromhex('7508b80300ba0000eb56'), bytes.fromhex('b90a00'), bytes.fromhex('eb4f00')),   # 01BD:0B51, 755C
-    (bytes.fromhex('7508b80300ba0000eb60'), bytes.fromhex('b90a00'), bytes.fromhex('eb2e00')),   # 01BD:0C05, 355/360
-]
+GROUPS = {  # flasher: [(context before, old bytes, new bytes)]
+    '755C/355/360': [
+        (bytes.fromhex('7508b80300ba0000eb56'), bytes.fromhex('b90a00'), bytes.fromhex('eb4f00')),   # 01BD:0B51, 755C
+        (bytes.fromhex('7508b80300ba0000eb60'), bytes.fromhex('b90a00'), bytes.fromhex('eb2e00')),   # 01BD:0C05, 355/360
+    ],
+    '760 SVGA': [
+        (bytes.fromhex('803e371b00'), bytes.fromhex('7471'), bytes.fromhex('eb71')),   # 06E2: skip the battery check
+    ],
+}
 
 
 def main():
     d = bytearray(open(sys.argv[1], 'rb').read())
-    for ctx, old, new in PATCHES:
+    hit = [g for g, ps in GROUPS.items() if all((d.count(c + o) == 1) for c, o, n in ps)]
+    assert len(hit) == 1, f"not a known UPDTFLSH.EXE (matching groups: {hit})"
+    print("flasher:", hit[0])
+    for ctx, old, new in GROUPS[hit[0]]:
         n = d.count(ctx + old)
         assert n == 1, f"context {ctx.hex()}+{old.hex()} found {n} times: not the expected UPDTFLSH.EXE"
         i = d.find(ctx + old) + len(ctx)

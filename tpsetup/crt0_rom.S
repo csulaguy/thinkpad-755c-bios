@@ -80,7 +80,11 @@ tp_chain_ibm:
 	movw	%cs:in_es, %es
 	movw	%cs:in_ds, %ds
 	sti
+#ifdef CHAIN_ROM
+	ljmp	$0xF000, $CHAIN_ROM	/* 760: IBM's own Easy-Setup launcher unpacks blob A to 1000:0000 and jumps there */
+#else
 	ljmp	$0x1000, $0x0000
+#endif
 
 /* jump into the copy of this program at 7000:xxxx and call tp_ibm_stage2 there */
 	.globl	tp_goto_7000

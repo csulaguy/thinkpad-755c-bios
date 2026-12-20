@@ -2,7 +2,13 @@
 ; CONFIG.SYS: SHELL=A:\TPSHELL.COM
 ; Each line typed is passed to A:\PS2.EXE as its command tail. PS2's output goes to A:\PS2LOG.TXT and is then
 ; shown on screen; after every command the CMOS (00-7Fh) is appended to the log too.
-; Built-in commands: CMOS (dump CMOS only), REBOOT. An empty line does nothing.
+; Built-in commands: CMOS (dump CMOS only), FLASH (run IBM's BIOS update menu, A:\COMMAND.COM of an IBM flash
+; diskette), REBOOT. An empty line does nothing.
+; The PS2 files (PS2.EXE, and PS2MAIN.EXE + PS2.MSG of the newer DOS ThinkPad Configuration) go to the TPRAM disk
+; at the first PS2 command, not at start-up: FLASH typed first runs with nothing else touched.
+; While PS2 runs, INT 21h AH=30h answers DOS 6.00: the newer PS2 (4.15a) takes DOS 5.00, the version NT's DOS box
+; reports, for Windows NT and calls PS2VDD.DLL with the NT BOP opcode (C4 C4): invalid opcode under the real
+; PC DOS 5.00 of IBM's diskettes.
 ; nasm -f bin -o TPSHELL.COM tpshell.asm
         org 100h
 start:
@@ -12,7 +18,6 @@ start:
         int 21h
         mov dx, banner
         call puts
-        call setup_ram
         mov dx, hdr_start
         call log_str
         call log_cmos
@@ -50,6 +55,20 @@ main:
         mov di, s_reboot
         call streq
         je do_reboot
+        mov si, ucbuf
+        mov di, s_flash
+        call streq
+        je do_flash
+        cmp byte [ramtried], 0          ; first PS2 command: PS2 files to the RAM disk
+        jne .ram
+        mov byte [ramtried], 1
+        push cx
+        call setup_ram
+        pop cx
+.ram:   mov dl, [ps2path]               ; current drive = where PS2 runs from (FLASH may have changed it)
+        sub dl, 'A'
+        mov ah, 0Eh
+        int 21h
         ; build command tail: " " + line + CR
         mov [tail], cl
         inc byte [tail]
@@ -91,6 +110,15 @@ main:
         mov [pb_fcb1+2], cs
         mov word [pb_fcb2], fcb
         mov [pb_fcb2+2], cs
+        mov ax, 3521h                   ; DOS version 6.00 for PS2 only (see top)
+        int 21h
+        mov [old21], bx
+        mov [old21+2], es
+        push cs
+        pop es
+        mov dx, int21_ver
+        mov ax, 2521h
+        int 21h
         mov dx, ps2path
         mov bx, pblock
         mov ax, 4B00h
@@ -98,6 +126,13 @@ main:
         mov [execerr], ax
         sbb ax, ax
         mov [execcf], ax
+        push ds
+        lds dx, [cs:old21]
+        mov ax, 2521h
+        int 21h
+        pop ds
+        push cs
+        pop es
         mov bx, [savout]
         mov cx, 1
         mov ah, 46h                     ; restore stdout
@@ -152,6 +187,12 @@ setup_ram:
         mov si, n_exe
         call copy1
         jc .free
+        mov si, n_main                  ; newer PS2: PS2.EXE is a launcher for PS2MAIN.EXE (absent on the old one)
+        call exists
+        jc .nomain
+        call copy1
+        jc .free
+.nomain:
         mov si, n_msg
         call copy1
         jc .free
@@ -255,6 +296,56 @@ do_cmos:
         call log_cmos
         call show_new
         jmp main
+
+; ---- FLASH: IBM's flash diskette front end (its own COMMAND.COM) from drive A:, as when it is the shell
+do_flash:
+        mov dl, 0
+        mov ah, 0Eh                     ; current drive A: (the flasher looks for its .FL1 files there)
+        int 21h
+        mov ax, envblk
+        shr ax, 4
+        mov bx, cs
+        add ax, bx
+        mov [pblock], ax
+        mov word [pb_tail], notail
+        mov [pb_tail+2], cs
+        mov word [pb_fcb1], fcb
+        mov [pb_fcb1+2], cs
+        mov word [pb_fcb2], fcb
+        mov [pb_fcb2+2], cs
+        mov dx, flashpath
+        mov bx, pblock
+        mov ax, 4B00h
+        int 21h
+        jnc .back
+        mov dx, s_noflash
+        call puts
+.back:  mov dx, crlf
+        call puts
+        jmp main
+
+; CF clear if A:\<name at SI> exists
+exists: push si
+        mov di, srcn+3
+        call strcpy
+        mov dx, 80h
+        mov ah, 1Ah
+        int 21h
+        mov dx, srcn
+        xor cx, cx
+        mov ah, 4Eh
+        int 21h
+        pop si
+        ret
+
+int21_ver:
+        cmp ah, 30h
+        je .v
+        jmp far [cs:old21]
+.v:     mov ax, 0006h                   ; AL = 6, AH = 0: DOS 6.00
+        xor bx, bx                      ; BH = 0: IBM PC DOS
+        xor cx, cx
+        iret
 
 do_reboot:
         mov al, 0FEh
@@ -406,7 +497,7 @@ puts:   mov ah, 09h
         int 21h
         ret
 
-banner  db 13,10,'TPSHELL - type PS2 arguments (e.g.  ?  or  PMODE AC HIGH), CMOS, or REBOOT.',13,10
+banner  db 13,10,'TPSHELL - type PS2 arguments (e.g. ? or PMODE AC HIGH), CMOS, FLASH or REBOOT.',13,10
         db 'Everything goes to A:\PS2LOG.TXT, with a CMOS dump after each command.',13,10,'$'
 prompt  db 'PS2 $'
 crlf    db 13,10,'$'
@@ -417,6 +508,13 @@ s_cmoshdr db 'CMOS:',13,10,'$'
 s_execfail db 'Could not start A:\PS2.EXE',13,10,'$'
 s_cmos  db 'CMOS$'
 s_reboot db 'REBOOT$'
+s_flash db 'FLASH$'
+flashpath db 'A:\COMMAND.COM',0
+notail  db 0, 13
+s_noflash db 'Could not start A:\COMMAND.COM (IBM flash diskette front end)',13,10,'$'
+ramtried db 0
+old21   dw 0, 0
+n_main  db 'PS2MAIN.EXE',0
 ps2path db 'A:\PS2.EXE',0
 spec    db 'C:\*.*',0
 drv     db 'C'

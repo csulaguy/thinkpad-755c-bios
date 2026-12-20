@@ -1,7 +1,7 @@
 # thinkpad-755c-bios
 
 Custom BIOS work for the IBM ThinkPad 755C/755Cs (BIOS 91G1533). The 355/360 (91G1534) uses the same
-flash format and is supported too, and so is the 750/750C/750P (91G1719, work in progress: see
+flash format and is supported too, and so is the 750/750C/750P (91G1719, see
 [docs/750.md](docs/750.md)).
 
 The main piece is **tpsetup**, a text-mode BIOS setup in the style of a 486-era AMI BIOS. It goes into
@@ -60,32 +60,41 @@ installed.
 
 ### 750/750C/750P (BIOS 91G1719)
 
-No release image yet. Confirmed on a real 750: the boot summary screen and countdown, the F1 menu, Advanced Setup with
-the 750's CMOS settings, the fast Easy-Setup, and the packed SMM module that makes room for tpsetup. Audio on/off
-(through the 750's SMAPI) is waiting for its hardware test. How the 750's BIOS differs, and every change made to it, is in
-[docs/750.md](docs/750.md). Build it yourself with `tools/make750.sh`.
+For the ThinkPad 750 family only. **Don't use it on a 755C or a 360:** the other BIOS files on this disk are IBM's
+stock ones, so the flasher would put IBM's BIOS back on those machines.
 
-## Status (2026-12-19)
+| image | what | status |
+|---|---|---|
+| [`750-tpsetup-010497.img`](https://github.com/csulaguy/thinkpad-755c-bios/raw/main/releases/750-tpsetup-010497.img) | **750/750C/750P:** tpsetup in ROM (F1) with Advanced Setup for the 750's CMOS settings, boot summary screen with countdown, the 750's Easy-Setup without animation delays, POST hooks. The SMM module is packed with lh5 to make room (IBM's decoder unpacks it into SMRAM). No-battery flasher. BIOS date 01/04/97 | **flashed and working** on a 750 |
+
+Not in this release yet: audio on/off from Advanced Setup (through the 750's SMAPI). That build (01/05/97) hasn't been
+flashed. How the 750's BIOS differs, and every change made to it, is in [docs/750.md](docs/750.md). Build it yourself with
+`tools/make750.sh`.
+
+## Status (2026-12-20)
 
 New images go into `releases/` only after they have been flashed and checked on a real machine.
 
-| | 755C/755Cs (91G1533) | 355/360 (91G1534) |
-|---|---|---|
-| Unpack/repack flash image | done | done (same format as the 755C) |
-| tpsetup from a boot floppy | done, settings writable | done, settings writable (CMOS map checked with PS2 on a 360CSE) |
-| tpsetup in ROM (F1) | **flashed and working** | **flashed and working** (360CSE) |
-| Easy-Setup without animation delays | **flashed and working** | **flashed and working** |
-| Flashing without a battery pack | **flashed and working** | patched (second battery check) |
-| Boot summary screen with countdown | **flashed and working** (12/18/99 test build) | **flashed and working** |
-| 8 GB CompactFlash geometry fix | built, waiting for a CF card to test | built |
+| | 755C/755Cs (91G1533) | 355/360 (91G1534) | 750/750C/750P (91G1719) |
+|---|---|---|---|
+| Unpack/repack flash image | done | done (same format as the 755C) | done (SMM module packed to make room) |
+| tpsetup from a boot floppy | done, settings writable | done, settings writable (CMOS map checked with PS2 on a 360CSE) | done |
+| tpsetup in ROM (F1) | **flashed and working** | **flashed and working** (360CSE) | **flashed and working** |
+| Advanced Setup | **flashed and working** | **flashed and working** | **flashed and working**; audio on/off built, not flashed |
+| Easy-Setup without animation delays | **flashed and working** | **flashed and working** | **flashed and working** |
+| Flashing without a battery pack | **flashed and working** | patched (second battery check) | patched (the 750 flasher doesn't check) |
+| Boot summary screen with countdown | **flashed and working** (12/18/99 test build) | **flashed and working** | **flashed and working** |
+| 8 GB CompactFlash geometry fix | built, waiting for a CF card to test | built | not built |
 
 See [docs/progress.md](docs/progress.md) for the full history and [docs/755c.md](docs/755c.md) for the
 technical notes.
 
 ## tpsetup
 
-- **Main menu:** EASY-SETUP (IBM's graphical setup), ADVANCED SETUP, SYSTEM INFORMATION, save and restart,
-  restart without saving, and exit and continue booting.
+- **Main menu:** IBM Easy-Setup (IBM's graphical setup), Advanced Setup, System Information, save and restart,
+  restart without saving, and continue booting. In the source (tpsetup 1.31, not in a release yet) this is a
+  two-column menu with Advanced Setup split into groups: Date and Time, Power Management, Display, Ports and Devices,
+  and Boot.
 - **Advanced setup:** the settings IBM only exposed through `PS2.EXE`. On the 755C these are:
   - power profiles: CPU speed, disk, LCD-off and suspend timers, per power mode
   - standby, lid-close suspend, resume on ring, low-battery action and beep

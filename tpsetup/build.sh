@@ -23,16 +23,19 @@ gcc $CF -c crt0_rom.S -o out/crt0_rom.o
 gcc $CF -c bios.S -o out/bios.o
 gcc $CF -c lh5dec.c -o out/lh5dec.o
 gcc $CF -c flash750.S -o out/flash750.o
-for v in rom rom750 floppy ${ROMCE:+romce}; do
+gcc $CF -c flash760.S -o out/flash760.o
+for v in rom rom750 rom760 floppy ${ROMCE:+romce}; do
   D="-DBOOT_DELAY=${BOOT_DELAY:-5}"
   case $v in
     rom)    D="$D -DC_ONLY -DNO_SL" ;;         # 755C/355/360 ROM: CMOS settings only
     rom750) D="$D -DC_ONLY" ;;                 # 750/750C/750P ROM: + the 750's CMOS map and SMAPI audio
-    floppy) D="$D -DFLOPPY $FLOPPY_CFLAGS" ;;  # every model
+    rom760) D="$D -DNO_SL -DNO_C -DCHAIN_ROM=0x6308 -ffunction-sections -fdata-sections" ;;   # 760E/ED/EL ROM: SMAPI settings; IBM's Easy-Setup stays in flash
+    floppy) D="$D -DFLOPPY -ffunction-sections -fdata-sections $FLOPPY_CFLAGS" ;;  # every model
     mini)   D="$D -DC_ONLY -DMINI -ffunction-sections -fdata-sections" ;;   # 750 ROM: boot summary + Easy-Setup only
   esac
   gcc $CF $D -c main.c -o out/main_$v.o
-  ld -m elf_i386 -T link_rom.ld -nostdlib $([ $v = mini ] && echo --gc-sections) -o out/tpsetup_$v.elf out/crt0_rom.o out/main_$v.o out/lh5dec.o out/bios.o$([ $v = floppy ] && echo " out/flash750.o")
+  gcc $CF $D -c crt0_rom.S -o out/crt0_$v.o
+  ld -m elf_i386 -T link_rom.ld -nostdlib $( [ $v = mini ] || [ $v = floppy ] || [ $v = rom760 ] && echo --gc-sections) -o out/tpsetup_$v.elf out/crt0_$v.o out/main_$v.o out/lh5dec.o out/bios.o$([ $v = floppy ] && echo " out/flash750.o out/flash760.o")
   objcopy -O binary -j .text -j .rodata -j .data out/tpsetup_$v.elf out/tpsetup_$v.bin
 done
 if [ ! -f "$IBM/0015000_e1.bin" ]; then

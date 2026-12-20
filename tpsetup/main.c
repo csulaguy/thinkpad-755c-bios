@@ -8,7 +8,7 @@
  * PS2.EXE uses (decoded from PS2.EXE, ThinkPad Utilities diskette, 1996).
  */
 #include "hw.h"
-#define TPSETUP_VER "1.30"          /* shown in the setup header and on the POST screen */
+#define TPSETUP_VER "1.31"          /* shown in the setup header and on the POST screen */
 #include "lh5dec.h"
 
 extern u32 payload_len, payload_unp, in_ebx, in_edi;
@@ -29,11 +29,11 @@ static int log_status = -99;          /* LOG.TXT write: 0 ok, -99 not tried, els
 struct scheme { const char *name; u8 n, hi, title, bar, val, help, dis; };
 static const struct scheme schemes[] = {
     /*  name              text  bright title bar   value help  n/a */
-    { "AMI blue",         0x1F, 0x1F, 0x1E, 0xE0, 0x1B, 0x17, 0x18 },   /* white on blue, yellow bar, cyan values */
-    { "AMI Pentium",      0x0F, 0x0F, 0x0E, 0x30, 0x0B, 0x07, 0x08 },   /* white/yellow/cyan on black */
+    { "Blue",             0x1F, 0x1E, 0x1F, 0x4F, 0x1B, 0x1F, 0x18 },   /* white on blue, yellow items, red bar, cyan values */
+    { "Blue/yellow",      0x1F, 0x1F, 0x1E, 0xE0, 0x1B, 0x17, 0x18 },   /* white on blue, yellow bar (tpsetup 1.30 default) */
+    { "Black",            0x0F, 0x0F, 0x0E, 0x30, 0x0B, 0x07, 0x08 },   /* white/yellow/cyan on black */
     { "Black/cyan",       0x03, 0x0E, 0x0E, 0x30, 0x0E, 0x03, 0x08 },   /* cyan text, bright yellow bold, black on cyan bar */
-    { "Award blue",       0x1F, 0x1F, 0x1E, 0x4F, 0x1E, 0x1B, 0x18 },
-    { "Classic AMI",      0x17, 0x1F, 0x1F, 0x71, 0x1F, 0x17, 0x18 },
+    { "Classic blue",     0x17, 0x1F, 0x1F, 0x71, 0x1F, 0x17, 0x18 },
     { "Cyan",             0x30, 0x3F, 0x3F, 0x1F, 0x3F, 0x31, 0x38 },
     { "Grey",             0x70, 0x7F, 0x71, 0x1F, 0x71, 0x78, 0x78 },
     { "Monochrome",       0x07, 0x0F, 0x0F, 0x70, 0x0F, 0x07, 0x08 },
@@ -114,6 +114,11 @@ static void sfmt(char *o, const char *f, const u32 *a) {
  *       MK_SL  = 750/750C/750P (486SL): CMOS settings like the 755C, own map and second checksum (see v_read);
  *       MK_UNK = anything else (750Ce: no settings yet). */
 enum { MK_UNK, MK_CE, MK_C, MK_SL };
+#ifdef NO_C    /* 760 ROM build: the 755C/360 CMOS code left out (room in the 760's flash is short too) */
+#define IS_C 0
+#else
+#define IS_C (M->kind == MK_C)
+#endif
 #ifdef NO_SL   /* 755C/360 ROM build: the 750 code left out (the 360's flash has no room for it) */
 #define IS_SL 0
 #else
@@ -130,13 +135,15 @@ static const struct machine machines[] = {
     { "91G1719", "750/750C/750P",  MK_SL,  0xF8, 1 },   /* CMOS map from PS2.EXE on a 750 (59G3970) */
     { "59G3970", "750/750C/750P",  MK_SL,  0xF8, 1 },   /* the 750's original 12/20/93 BIOS, same board and map */
     { "91G1720", "750Ce",          MK_UNK, 0xF8, 0 },
+    { "xxxxxxx", "760E/ED/EL",     MK_CE,  0xFC, 1 },   /* IBM's 760 BIOS (1999) leaves the part number as "xxxxxxx" */
     { 0,         "(unknown model)", MK_UNK, 0, 0 },
 };
 static const struct machine *M = &machines[0];
 static int same_pn(const char *a, const char *b) { int i; for (i = 0; i < 7; i++) if (a[i] != b[i]) return 0; return 1; }
 static int is_360(void) { return M->pn && same_pn(M->pn, "91G1534"); }
+static int is_760(void) { return M->pn && same_pn(M->pn, "xxxxxxx"); }
 static int c_sums_ok = 1;   /* 755C/360: both CMOS checksums matched our formulas at start-up */
-static int settings_ro(void) { return !M->rw || ((M->kind == MK_C || IS_SL) && !c_sums_ok); }
+static int settings_ro(void) { return !M->rw || ((IS_C || IS_SL) && !c_sums_ok); }
 
 /* ---------------------------------------------------------------- CPU */
 static int cpu_is_486(void) {
@@ -208,7 +215,7 @@ static u32 mhz_cache;
 static u32 cpu_mhz(void) {
     if (!mhz_cache) {
         u32 m = cpu_mhz_raw();
-        static const u16 std[] = { 25, 33, 50, 66, 75, 90, 100, 120, 133 };   /* round to the rated speed if close */
+        static const u16 std[] = { 25, 33, 50, 66, 75, 90, 100, 120, 133, 150, 166, 200 };   /* round to the rated speed if close */
         int i;
         for (i = 0; i < (int)(sizeof(std) / 2); i++) if (m + 4 >= std[i] && m <= std[i] + 4u) m = std[i];
         mhz_cache = m;
@@ -219,7 +226,7 @@ static const char *cpu_name(void) {
     u32 s = cpu_sig(), fam = (s >> 8) & 15, model = (s >> 4) & 15;
     if (!cpu_is_486()) return "386";
     if (!s) return "486 (no CPUID)";
-    if (fam == 5) return "Pentium";
+    if (fam == 5) { u32 a, b, c, d; cpuid(1, &a, &b, &c, &d); return (d >> 23) & 1 ? "Pentium MMX" : "Pentium"; }
     if (fam == 4 && model == 8) return "486DX4";
     if (fam == 4 && model == 3) return "486DX2";
     if (fam == 4) return "486";
@@ -305,7 +312,7 @@ static int sm(struct smreq *r, u16 bx) {
     if (M->kind == MK_UNK) return 0x86;  /* unknown machine: never poke a port we are not sure of */
     /* MK_CE models: SMI port from CMOS 7E/7Fh. 755C and 360: their POST fixes the SMI trap at 15EEh
        (chipset idx 103h, F000:0E1F in 91G1533) and PS2.EXE calls 15EEh directly; CMOS 7E/7Fh means something else there */
-    if (!smi_port) smi_port = M->kind == MK_C ? 0x15EE : (cmos_read(0x7E) | (cmos_read(0x7F) << 8));
+    if (!smi_port) smi_port = IS_C ? 0x15EE : (cmos_read(0x7E) | (cmos_read(0x7F) << 8));
     if (!smi_port || smi_port == 0xFFFF || smi_dead) return 0x86;
     for (i = 0; i < 20; i++) {
         r->eax = 0x5380; r->ebx = bx; r->edx = smi_port;
@@ -372,12 +379,12 @@ struct setting {
 };
 #define L(n, id, o, h) { n, K_LIST, id, sizeof(o) / sizeof(o[0]), 0, o, h }
 #define M(n, id, mx, h) { n, K_MIN, id, 0, mx, 0, h }
-#define HDR(n) { n, K_HDR, S_NONE, 0, 0, 0, 0 }
+#define HDR(n, h) { n, K_HDR, S_NONE, 0, 0, 0, h }
 static const struct setting set[] = {
-    HDR("Date and Time"),
+    HDR("Date and Time", "Set the date and the time of the real-time clock"),
     { "Date (mm/dd/yyyy)", K_DATE, S_DATE, 0, 0, 0, "Press Enter to change the date. It is written to the clock at once." },
     { "Time (hh:mm:ss)", K_TIME, S_TIME, 0, 0, 0, "Press Enter to change the time. It is written to the clock at once." },
-    HDR("Power Management"),
+    HDR("Power Management", "Power modes, suspend, hibernation and the idle timers"),
 #ifndef C_ONLY
     L("Power Mode on AC", S_PM_AC, o_pm, "High Performance and Automatic use IBM's fixed timers. Customized uses the timers below."),
     L("Power Mode on Battery", S_PM_BAT, o_pm, "Same choice for battery operation (PS2 PMode)."),
@@ -423,7 +430,7 @@ static const struct setting set[] = {
     M("Hard Disk, Batt High", S_C_HDD0, 20, "Minutes idle before the hard disk spins down, battery High mode. 0 = never."),
     M("Hard Disk, Batt Med", S_C_HDD1, 20, "Minutes idle before the hard disk spins down, battery Medium mode. 0 = never."),
     M("Hard Disk, Batt Low", S_C_HDD2, 20, "Minutes idle before the hard disk spins down, battery Low mode. 0 = never."),
-    HDR("Display"),
+    HDR("Display", "LCD and external monitor, screen expansion, text mode"),
     L("Display Device", S_DISP, o_disp, "Where video goes at power-on: internal LCD, external CRT, or both (PS2 SCreen)."),
 #ifndef C_ONLY
     L("Screen Expansion", S_EXP, o_exp, "Stretch text and low-resolution modes to fill the LCD. Read-only for now: set it in Easy-Setup."),
@@ -433,7 +440,7 @@ static const struct setting set[] = {
     L("100x37 Text Mode (Mode 3)", S_MODE3X, o_onoff, "Use a 100 by 37 character DOS text mode. Some DOS programs do not like it (PS2 MODE3X)."),
     L("LCD Brightness", S_BRIGHT, o_bri, "Economy dims the backlight to save battery (PS2 BRightness)."),
 #endif
-    HDR("Ports and Devices"),
+    HDR("Ports and Devices", "Serial, parallel and infrared ports, PC Cards, beeps, keyboard, audio"),
     L("Parallel Port", S_LPT_EN, o_ed, "Turn the parallel port on or off (PS2 PARallel)."),
     L("Parallel Port Address", S_LPT_ADDR, o_addr, "I/O address and IRQ of the parallel port. EPP cannot be used at 3BCh."),
     L("Parallel Port Mode", S_LPT_MODE, o_mode, "Output only (SPP), bi-directional (PS/2) or EPP (no ECP on these machines). Takes effect after restart."),
@@ -454,7 +461,7 @@ static const struct setting set[] = {
     L("Audio", S_C_AUDIO, o_ed, "Built-in audio on or off (PS2 AUdio)."),
     L("UltraBay Serial Device", S_C_DDC, o_ed, "Turn the serial device in the diskette drive bay (UltraBay) on or off (PS2 DDC)."),
     L("Audio IRQ", S_C_AIRQ, o_irq, "Interrupt for the built-in audio. IRQ 15 can conflict with the PC Card slots under OS/2."),
-    HDR("Startup"),
+    HDR("Boot", "How long the boot summary waits for F1"),
     L("Boot Summary Delay", S_C_SUMT, o_sumt, "How long the summary screen at power-on waits for F1 (setup) before booting. Enter boots at once."),
 };
 #define NSET (int)(sizeof(set) / sizeof(set[0]))
@@ -656,11 +663,11 @@ static int v_write(int id) {
 /* read one setting from the BIOS: returns -1 if the BIOS refuses (not available) */
 static int read_setting(int id) {
 #ifdef C_ONLY
-    return M->kind == MK_C ? c_read(id) : IS_SL ? v_read(id) : -1;
+    return IS_C ? c_read(id) : IS_SL ? v_read(id) : -1;
 }
 #else
     struct smreq r;
-    if (M->kind == MK_C) return c_read(id);
+    if (IS_C) return c_read(id);
     if (IS_SL) return v_read(id);
     if (id >= S_C_VEXP) return -1;
     switch (id) {
@@ -685,8 +692,16 @@ static int read_setting(int id) {
     case S_LPT_EN: case S_LPT_ADDR: case S_LPT_MODE: {
         /* MK_CE models: CMOS 23h (PS2.EXE does the same): bit0 enable, bits1-3 address 08=3BC 0A=378 04=278,
            bits4-5 mode 00 output only, 10 bi-directional, 30 EPP */
-        u8 c = cmos_read(0x23), a = c & 0x0E, m = c & 0x30;
+        u8 c, a, m;
         if (M->kind != MK_CE) return -1;
+        if (is_760()) {   /* 760: CMOS 22h (mapped with PS2 4.15a on a 760EL): bit0 enable, bits1-2 address
+                             00=3BC 01=378 10=278, bit3 bi-directional, bits3-4 11 = EPP; bit7 always set */
+            c = cmos_read(0x22);
+            if (id == S_LPT_EN) return c & 1;
+            if (id == S_LPT_ADDR) { a = (c >> 1) & 3; return a == 3 ? -1 : a; }
+            return (c & 0x10) ? 2 : (c & 0x08) ? 1 : 0;
+        }
+        c = cmos_read(0x23); a = c & 0x0E; m = c & 0x30;
         if (id == S_LPT_EN) return c & 1;
         if (id == S_LPT_ADDR) return a == 0x08 ? 0 : a == 0x0A ? 1 : a == 0x04 ? 2 : -1;
         return m == 0x00 ? 0 : m == 0x10 ? 1 : m == 0x30 ? 2 : -1;
@@ -715,12 +730,12 @@ static int timer_set(u16 bx, int battery, int si, int v) {
 /* write one setting: read-modify-write of the BIOS's own reply, like PS2.EXE. Returns AH. */
 static int write_setting(int id) {
 #ifdef C_ONLY
-    return M->kind == MK_C ? c_write(id) : IS_SL ? v_write(id) : -1;
+    return IS_C ? c_write(id) : IS_SL ? v_write(id) : -1;
 }
 #else
     struct smreq r;
     int v = val[id], e;
-    if (M->kind == MK_C) return c_write(id);
+    if (IS_C) return c_write(id);
     if (IS_SL) return v_write(id);
     switch (id) {
     case S_PM_AC: case S_PM_BAT:
@@ -782,7 +797,15 @@ static int write_setting(int id) {
         return sm(&r, 0x4103);
     case S_LPT_EN: case S_LPT_ADDR: case S_LPT_MODE: {
         static const u8 addr[] = { 0x08, 0x0A, 0x04 }, mode[] = { 0x00, 0x10, 0x30 };
-        u8 c = (cmos_read(0x23) & 0xC0) | (val[S_LPT_EN] ? 1 : 0) | addr[val[S_LPT_ADDR]] | mode[val[S_LPT_MODE]];
+        u8 c;
+        if (is_760()) {
+            static const u8 mode760[] = { 0x00, 0x08, 0x18 };
+            c = (cmos_read(0x22) & 0xE0) | (val[S_LPT_EN] ? 1 : 0) | (u8)(val[S_LPT_ADDR] << 1) | mode760[val[S_LPT_MODE]];
+            cmos_write(0x22, c);
+            cmos_fix_checksum();
+            return cmos_read(0x22) == c ? 0 : 0x90;
+        }
+        c = (cmos_read(0x23) & 0xC0) | (val[S_LPT_EN] ? 1 : 0) | addr[val[S_LPT_ADDR]] | mode[val[S_LPT_MODE]];
         cmos_write(0x23, c);
         cmos_fix_checksum();
         return cmos_read(0x23) == c ? 0 : 0x90;
@@ -823,12 +846,12 @@ static u8 vis[NSET]; static int nvis;   /* rows shown on the advanced page: sett
 static void load_settings(void) {
     int i, h = -1;
     /* 12/18/99 test build wrote 8xh to CMOS 7Dh; IBM uses only bits 0 (power) and 1 (error 185 pending) there */
-    if (M->kind == MK_C && M->rw && (cmos_read(0x7D) & 0xFC)) cmos_write(0x7D, cmos_read(0x7D) & 0x03);
+    if (IS_C && M->rw && (cmos_read(0x7D) & 0xFC)) cmos_write(0x7D, cmos_read(0x7D) & 0x03);
 #ifdef FAKE_MACHINE
     {   /* QEMU: load a real 755C CMOS (10h-7Fh, from PS2LOG.TXT) so the 755C page has real data */
         static const u8 c755[] = { 0x40, 0x00, 0x00, 0x00, 0x03, 0x80, 0x02, 0x00, 0x8C, 0x08, 0x44, 0x01, 0x00, 0x15, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x99, 0x30, 0x4E, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xEC, 0xB2, 0x10, 0x00, 0x8C, 0x20, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x94, 0x44, 0x00, 0x40, 0x02, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0xFF, 0xFF, 0xFF, 0x03, 0x04, 0x05, 0x03, 0x50, 0x28, 0x0C, 0x00, 0xF0, 0x14, 0x0C, 0x00, 0xFF, 0xFF, 0xFF, 0x00, 0xF0, 0x3C, 0x14, 0x00, 0xFF, 0xFF, 0xFF, 0xFF, 0x1F, 0x00, 0x00, 0x00, 0x00, 0x1F, 0x32, 0x32, 0x7F, 0x50, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00, 0x00, 0x10, 0x00 };
         static int seeded; int i;
-        if (!seeded && M->kind == MK_C && !c_check()) { seeded = 1; for (i = 0; i < 0x70; i++) cmos_write(0x10 + i, c755[i]); }
+        if (!seeded && IS_C && !c_check()) { seeded = 1; for (i = 0; i < 0x70; i++) cmos_write(0x10 + i, c755[i]); }
         /* 750: CMOS 10h-7Fh of a real 750 (59G3970) after the PS2 run (tpsetup LOG.TXT, 12/19/2026) */
         static const u8 c750[] = { 0x40, 0x00, 0x00, 0x00, 0x03, 0x80, 0x02, 0xC0, 0x0C, 0xFC, 0x00, 0x40, 0x00, 0x00, 0x00, 0x00,
             0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
@@ -840,7 +863,7 @@ static void load_settings(void) {
         if (!seeded && IS_SL && !v_check()) { seeded = 1; for (i = 0; i < 0x70; i++) cmos_write(0x10 + i, c750[i]); }
     }
 #endif
-    if (M->kind == MK_C) c_sums_ok = c_check();
+    if (IS_C) c_sums_ok = c_check();
     if (IS_SL) c_sums_ok = v_check();
     nvis = 0;
     for (i = 0; i < NSET; i++) {
@@ -1044,6 +1067,7 @@ static void value_text(char *b, const struct setting *s) {
     SFMT(b, "%s", (u32)s->opt[val[s->id]]);
 }
 /* wait for a key; meanwhile redraw the visible Date/Time rows whenever the RTC second changes (like AMI/Award) */
+static u8 *pg; static int npg;   /* the group page's rows: a run of vis[] behind its header */
 static u16 wait_key_clock(int top, int sel) {
     u8 last = 0xFF; char b[24]; int row;
     for (;;) {
@@ -1053,8 +1077,8 @@ static u16 wait_key_clock(int top, int sel) {
         sec = cmos_read(0x00);
         if (sec == last) continue;
         last = sec;
-        for (row = 0; row < LIST_ROWS && top + row < nvis; row++) {
-            const struct setting *s = &set[vis[top + row]];
+        for (row = 0; row < LIST_ROWS && top + row < npg; row++) {
+            const struct setting *s = &set[pg[top + row]];
             if (s->kind != K_DATE && s->kind != K_TIME) continue;
             value_text(b, s);
             LINE(29, LIST_Y0 + row, top + row == sel ? C->bar : C->val, " %-20s", (u32)b);
@@ -1088,51 +1112,53 @@ static void change(int i, int d) {
     if (s->kind == K_LIST) { int n = lpt_modes(s); val[id] = (val[id] + n + d) % n; }
     else if (s->kind == K_MIN) { val[id] += d; if (val[id] < 0) val[id] = s->max; if (val[id] > s->max) val[id] = 0; }
 }
-static void page_advanced(void) {
-    static int sel = 1, top = 0;
-    if (sel >= nvis) sel = 1;
+static int step(int sel, int d) { int t = npg; do sel = (sel + npg + d) % npg; while (!selectable(pg[sel]) && --t); return sel; }
+/* one settings group (hv = vis[] index of its header): list on the left, options and help on the right */
+static void page_advanced(int hv) {
+    int sel = 0, top = 0;
+    pg = &vis[hv + 1];
+    for (npg = 0; hv + 1 + npg < nvis && set[pg[npg]].kind != K_HDR; npg++) ;
+    if (!selectable(pg[0])) sel = step(0, 1);
     for (;;) {
-        int i, row; u16 k;
+        int i, row, e; u16 k;
         char b[80];
-        header("ADVANCED SETUP");
+        const struct setting *cur;
+        header(set[vis[hv]].name);
         vbox(0, 3, 79, 22, 1, C->n);
         for (i = 4; i < 22; i++) vput(52, i, '\xB3', C->n);
         vput(52, 3, '\xD1', C->n); vput(52, 22, '\xCF', C->n);
         if (sel < top) top = sel;
         if (sel >= top + LIST_ROWS) top = sel - LIST_ROWS + 1;
-        for (row = 0; row < LIST_ROWS && top + row < nvis; row++) {
-            const struct setting *s = &set[vis[top + row]];
-            int y = LIST_Y0 + row;
-            if (s->kind == K_HDR) { LINE(2, y, C->title, "- %s -", (u32)s->name); continue; }
-            value_text(b, &set[resolve(vis[top + row])]);
-            LINE(2, y, selectable(vis[top + row]) ? C->n : C->dis, "%-26s", (u32)s->name);
-            LINE(29, y, top + row == sel ? C->bar : (selectable(vis[top + row]) ? C->val : C->dis), " %-20s", (u32)b);
+        for (row = 0; row < LIST_ROWS && top + row < npg; row++) {
+            int y = LIST_Y0 + row, ok = selectable(pg[top + row]);
+            value_text(b, &set[resolve(pg[top + row])]);
+            LINE(2, y, ok ? C->n : C->dis, "%-26s", (u32)set[pg[top + row]].name);
+            LINE(29, y, top + row == sel ? C->bar : (ok ? C->val : C->dis), " %-20s", (u32)b);
         }
         if (top > 0) vput(50, LIST_Y0, '\x18', C->hi);
-        if (top + LIST_ROWS < nvis) vput(50, LIST_Y0 + LIST_ROWS - 1, '\x19', C->hi);
-        {   /* right panel: available options + help */
-            const struct setting *s = &set[resolve(vis[sel])];
-            int y = 5;
+        if (top + LIST_ROWS < npg) vput(50, LIST_Y0 + LIST_ROWS - 1, '\x19', C->hi);
+        cur = &set[resolve(pg[sel])];
+        {   int y = 5;
             vstr(54, 4, "Available Options:", C->title);
-            if (s->kind == K_LIST)
-                for (i = 0; i < lpt_modes(s) && y < 12; i++, y++) {
-                    LINE(55, y, i == val[s->id] ? C->bar : C->n, "%c %-20s", (u32)(i == val[s->id] ? '\x10' : ' '), (u32)s->opt[i]);
-                }
-            else if (s->kind == K_MIN) { LINE(55, y++, C->n, "Disabled, 1 - %u Min", (u32)s->max); }
-            else { vstr(55, y++, "Press Enter to edit", C->n); }
-            wrap(54, 13, 24, 8, s->help, C->help);
+            if (cur->kind == K_LIST)
+                for (i = 0; i < lpt_modes(cur) && y < 12; i++, y++)
+                    LINE(55, y, i == val[cur->id] ? C->bar : C->n, "%c %-20s", (u32)(i == val[cur->id] ? '\x10' : ' '), (u32)cur->opt[i]);
+            else if (cur->kind == K_MIN) LINE(55, y, C->n, "Disabled, 1 - %u Min", (u32)cur->max);
+            else vstr(55, y, "Press Enter to edit", C->n);
+            wrap(54, 13, 24, 8, cur->help, C->help);
         }
-        keyline("ESC:Exit  \x18\x19:Sel  PgUp/PgDn:Modify  Enter:Edit  F2/F3:Color  F10:Save");
+        keyline("ESC:Back  \x18\x19:Select  PgUp/PgDn:Modify  Enter:Edit  F2/F3:Color  F10:Save");
         k = wait_key_clock(top, sel);
+        e = cur->kind == K_DATE || cur->kind == K_TIME;
         if ((k & 0xFF) == 0x1B) return;
         if ((k >> 8) == 0x44) { if (confirm("Save current settings and restart", 1)) { void save_and_restart(void); save_and_restart(); } continue; }
         if ((k >> 8) == 0x3C) { cycle_scheme(1); continue; }
         if ((k >> 8) == 0x3D) { cycle_scheme(-1); continue; }
-        if ((k >> 8) == 0x48) { do sel = (sel + nvis - 1) % nvis; while (!selectable(vis[sel])); }
-        else if ((k >> 8) == 0x50) { do sel = (sel + 1) % nvis; while (!selectable(vis[sel])); }
-        else if ((k >> 8) == 0x49 || (k & 0xFF) == '+') { if (set[vis[sel]].kind == K_DATE || set[vis[sel]].kind == K_TIME) edit_datetime(set[vis[sel]].kind == K_TIME); else change(resolve(vis[sel]), 1); }
-        else if ((k >> 8) == 0x51 || (k & 0xFF) == '-') { if (set[vis[sel]].kind == K_DATE || set[vis[sel]].kind == K_TIME) edit_datetime(set[vis[sel]].kind == K_TIME); else change(resolve(vis[sel]), -1); }
-        else if ((k & 0xFF) == 0x0D) { if (set[vis[sel]].kind == K_DATE || set[vis[sel]].kind == K_TIME) edit_datetime(set[vis[sel]].kind == K_TIME); else change(resolve(vis[sel]), 1); }
+        if ((k >> 8) == 0x48) sel = step(sel, -1);
+        else if ((k >> 8) == 0x50) sel = step(sel, 1);
+        else if (!selectable(pg[sel])) continue;
+        else if ((k >> 8) == 0x49 || (k & 0xFF) == '+' || (k & 0xFF) == 0x0D) { if (e) edit_datetime(cur->kind == K_TIME); else change(resolve(pg[sel]), 1); }
+        else if ((k >> 8) == 0x51 || (k & 0xFF) == '-') { if (e) edit_datetime(cur->kind == K_TIME); else change(resolve(pg[sel]), -1); }
         if (val[S_LPT_MODE] == 2 && val[S_LPT_ADDR] == 0 && avail[S_LPT_MODE]) {
             message("EPP mode cannot be used at address 3BCh.", "The address was changed to 378h.");
             val[S_LPT_ADDR] = 1;
@@ -1259,8 +1285,17 @@ void tp_ibm_stage2(void) {
     }
     tp_return_to_bios();
 }
+#ifdef CHAIN_ROM
+#define HAVE_IBM 1         /* 760: Easy-Setup stays in flash; IBM's launcher at F000:CHAIN_ROM runs it */
+#else
+#define HAVE_IBM (payload_len != 0)
+#endif
 static void launch_ibm(void) {
     u32 i;
+#ifdef CHAIN_ROM
+    cfg_save();
+    tp_chain_ibm();
+#endif
     if (!payload_len) return;
     cfg_save();
     for (i = 0; i < 0x10000u; i++) pokeb(0x70000u + i, peekb(0x10000u + i));
@@ -1333,47 +1368,74 @@ static void main_menu(void) {
     }
 }
 #else
-static const struct item menu[] = {
-    { "EASY-SETUP",                 "IBM's graphical setup: configuration, date/time, password, startup, tests" },
-    { "ADVANCED SETUP",             "Power management, display and ports: the settings IBM left to PS2.EXE" },
-    { "SYSTEM INFORMATION",         "Processor, memory, hard disk geometry, ports" },
-    { "SAVE SETTINGS AND RESTART",  "Write the changed settings and restart the computer" },
-    { "DO NOT SAVE AND RESTART",    "Forget the changes and restart the computer" },
-    { "EXIT AND CONTINUE BOOTING",  "Forget the changes and start the operating system" },
+/* two-column main menu: settings groups on the left, exits on the right, key legend and help line below */
+enum { A_EASY = 100, A_INFO, A_SAVE, A_NOSAVE, A_BOOT, A_DUMP, A_DOS };
+static const struct item right[] = {
+    { "Save Settings and Restart",  "Write the changed settings and restart the computer" },
+    { "Restart Without Saving",     "Forget the changes and restart the computer" },
+    { "Continue Booting",           "Forget the changes and start the operating system" },
 #ifdef FLOPPY
-    { "DUMP BIOS TO FLOPPY",        "Test disk only: read the BIOS flash chip into OLDBIOS.BIN (read only)" },
-    { "PS2 COMMAND SHELL (DOS)",    "Test disk only: boot the DOS on this floppy and run IBM's PS2.EXE" },
+    { "Dump BIOS to Floppy",        "Test disk only: read the BIOS flash chip into OLDBIOS.BIN (read only)" },
+    { "PS2 Command Shell (DOS)",    "Test disk only: boot the DOS on this floppy and run IBM's PS2.EXE" },
 #endif
 };
-#define NMENU (int)(sizeof(menu) / sizeof(menu[0]))
+static const u8 right_act[] = { A_SAVE, A_NOSAVE, A_BOOT, A_DUMP, A_DOS };
+#define NRIGHT (int)(sizeof(right) / sizeof(right[0]))
 
 #ifdef FLOPPY
 static void dump_bios(void);
 static void dos_shell(void);
 #endif
+static void menu_item(int x, int y, const char *s, int on) {
+    vrect(x, y, x + 34, y, ' ', on ? C->bar : C->n);
+    vstr(x + 2, y, s, on ? C->bar : C->hi);
+}
+static void easy_setup(void) {
+    if (!M->pn || !same_pn(M->pn, payload_pn)) {
+        char t[70]; int i; const char *n = "another model";
+        for (i = 0; machines[i].pn; i++) if (same_pn(machines[i].pn, payload_pn)) n = machines[i].name;
+        SFMT(t, "This copy of tpsetup carries the Easy-Setup of the %s.", (u32)n);
+        message(t, "On this model: restart and press F1 at power-on.");
+    }
+    else if (!settings_dirty() || confirm("Discard changes and start Easy-Setup", 0)) launch_ibm();
+}
 static void main_menu(void) {
-    int sel = 0;
+    static char gname[8][32];
+    const char *ln[9], *lh[9]; u8 la[9];
+    int nl = 0, i, col = 0, row = 0;
+    ln[nl] = "IBM Easy-Setup"; lh[nl] = "IBM's graphical setup: configuration, password, startup sequence, tests"; la[nl++] = A_EASY;
+    for (i = 0; i < nvis && nl < 7; i++) if (set[vis[i]].kind == K_HDR) {
+        SFMT(gname[nl], "%s Setup", (u32)set[vis[i]].name);
+        ln[nl] = gname[nl]; lh[nl] = set[vis[i]].help; la[nl++] = i;
+    }
+    ln[nl] = "System Information"; lh[nl] = "Processor, memory, hard disk geometry, ports"; la[nl++] = A_INFO;
     for (;;) {
-        int i; u16 k;
+        int n = col ? NRIGHT : nl, act; u16 k;
+        if (row >= n) row = n - 1;
         header(0);
-        vbox(14, 3, 65, (NMENU > 7 ? 4 : 5) + NMENU * (NMENU > 7 ? 1 : 2) + (NMENU > 7), 1, C->n);
-        for (i = 0; i < NMENU; i++) {
-            int y = NMENU > 7 ? 5 + i : 5 + i * 2;
-            vrect(16, y, 63, y, ' ', i == sel ? C->bar : C->n);
-            vcenter(y, menu[i].name, i == sel ? C->bar : C->hi);
-        }
-        vbox(2, 19, 77, 21, 0, C->n);
-        vcenter(20, menu[sel].help, C->help);
-        LINE(2, 23, C->dis, "Color scheme: %s", (u32)C->name);
+        vbox(1, 3, 78, 18, 1, C->n);
+        for (i = 4; i < 18; i++) vput(40, i, '\xBA', C->n);
+        vput(40, 3, '\xCB', C->n); vput(40, 18, '\xCA', C->n);
+        for (i = 0; i < nl; i++) menu_item(3, 5 + i * 2, ln[i], !col && i == row);
+        for (i = 0; i < NRIGHT; i++) menu_item(42, 5 + i * 2, right[i].name, col && i == row);
+        vbox(1, 19, 78, 22, 0, C->n);
+        vstr(3, 20, "ESC : Quit", C->n);
+        vstr(27, 20, "\x18\x19\x1A\x1B : Select Item", C->n);
+        vstr(55, 20, "F2/F3 : Change Color", C->n);
+        vstr(3, 21, "Enter : Select", C->n);
+        vstr(27, 21, "F10 : Save & Restart", C->n);
+        LINE(55, 21, C->dis, "Color: %s", (u32)C->name);
+        vrect(0, 23, 79, 23, ' ', C->title);
+        vcenter(23, col ? right[row].help : lh[row], C->title);
 #ifdef FLOPPY
-        if (log_status == 0) vstr(44, 23, "LOG.TXT written to the floppy", C->dis);
-        else if (log_status == -99) vstr(44, 23, "LOG.TXT not written (not reached)", C->hi);
-        else LINE(44, 23, C->hi, "LOG.TXT NOT written: error %02x", (u32)(log_status & 0xFF));
+        if (log_status == 0) vstr(2, 24, "LOG.TXT written to the floppy", C->dis);
+        else if (log_status == -99) vstr(2, 24, "LOG.TXT not written (not reached)", C->hi);
+        else LINE(2, 24, C->hi, "LOG.TXT NOT written: error %02x", (u32)(log_status & 0xFF));
 #endif
-        keyline("ESC:Exit  \x18\x19:Sel  Enter:Select  F2/F3:Color  F10:Save & Restart");
         k = getkey();
-        if ((k >> 8) == 0x48) sel = (sel + NMENU - 1) % NMENU;
-        else if ((k >> 8) == 0x50) sel = (sel + 1) % NMENU;
+        if ((k >> 8) == 0x48) row = (row + n - 1) % n;
+        else if ((k >> 8) == 0x50) row = (row + 1) % n;
+        else if ((k >> 8) == 0x4B || (k >> 8) == 0x4D || (k & 0xFF) == 0x09) col = !col;
         else if ((k >> 8) == 0x3C) cycle_scheme(1);
         else if ((k >> 8) == 0x3D) cycle_scheme(-1);
         else if ((k >> 8) == 0x44) { if (confirm("Save current settings and restart", 1)) save_and_restart(); }
@@ -1381,24 +1443,17 @@ static void main_menu(void) {
             if (!settings_dirty() || confirm("Quit without saving", 0)) { continue_boot(); return; }
         }
         else if ((k & 0xFF) == 0x0D) {
-            switch (sel) {
-            case 0:
-                if (!M->pn || !same_pn(M->pn, payload_pn)) {
-                    char t[70]; int i; const char *n = "another model";
-                    for (i = 0; machines[i].pn; i++) if (same_pn(machines[i].pn, payload_pn)) n = machines[i].name;
-                    SFMT(t, "This copy of tpsetup carries the Easy-Setup of the %s.", (u32)n);
-                    message(t, "On this model: restart and press F1 at power-on.");
-                }
-                else if (!settings_dirty() || confirm("Discard Advanced Setup changes and start Easy-Setup", 0)) launch_ibm();
-                break;
-            case 1: page_advanced(); break;
-            case 2: page_sysinfo(); break;
-            case 3: if (confirm("Save current settings and restart", 1)) save_and_restart(); break;
-            case 4: if (confirm("Restart without saving", 0)) restart(); break;
-            case 5: if (!settings_dirty() || confirm("Quit without saving", 0)) { continue_boot(); return; } break;
+            act = col ? right_act[row] : la[row];
+            if (act < A_EASY) { page_advanced(act); continue; }
+            switch (act) {
+            case A_EASY: easy_setup(); break;
+            case A_INFO: page_sysinfo(); break;
+            case A_SAVE: if (confirm("Save current settings and restart", 1)) save_and_restart(); break;
+            case A_NOSAVE: if (confirm("Restart without saving", 0)) restart(); break;
+            case A_BOOT: if (!settings_dirty() || confirm("Quit without saving", 0)) { continue_boot(); return; } break;
 #ifdef FLOPPY
-            case 6: dump_bios(); break;
-            case 7: dos_shell(); break;
+            case A_DUMP: dump_bios(); break;
+            case A_DOS: dos_shell(); break;
 #endif
             }
         }
@@ -1499,6 +1554,7 @@ static void dos_shell(void) {
 void flash_grab(u32 sel, u32 dst_lin, u32 ce_chipset);
 u32 flash_grab_sl(u32 sel, u32 dst_lin);       /* flash750.S: 750/750C/750P (486SL) */
 u32 flash_grab_750ce(u32 sel, u32 dst_lin);    /* flash750.S: 750Ce */
+u32 flash_grab_760(u32 sel, u32 dst_lin);      /* flash760.S: 760E/ED/EL (Intel PCI chipset) */
 #define DUMPBUF 0x60000u                 /* 128 KB, free before the OS loads */
 static void dump_bios(void) {
     u16 lba = peekw(0x7C49);
@@ -1515,7 +1571,7 @@ static void dump_bios(void) {
     }
     if (!lba) { message("This floppy has no OLDBIOS.BIN.", "Rebuild the test disk."); return; }
     if (((M->kind == MK_UNK || IS_SL) && !m750) || peekb(0xFFFFE) != (m750 ? 0xF8 : M->model)) {
-        message("Dumping is not supported on this model.", "Known: 750 family, 755C/Cs, 355/360, 512 KB models.");
+        message("Dumping is not supported on this model.", "Known: 750 family, 755C/Cs, 355/360, 760, 512 KB models.");
         return;
     }
     header("Dump BIOS flash to OLDBIOS.BIN");
@@ -1536,7 +1592,11 @@ static void dump_bios(void) {
             err = 1; break;
         }
         if (m750 == 2) flash_grab_750ce(sel & 1, DUMPBUF);
-        if (!m750) flash_grab(sel, DUMPBUF, ce);
+        if (!m750 && is_760() && flash_grab_760(sel, DUMPBUF)) {
+            LINE(9, 10 + w * 2, C->hi, "sel %u  not the Intel chipset IBM's 760 BIOS expects: nothing read", sel);
+            err = 1; break;
+        }
+        if (!m750 && !is_760()) flash_grab(sel, DUMPBUF, ce);
         for (i = 0; i < 0x20000u; i++) sum[i >> 16] += peekb(DUMPBUF + i);
         LINE(9, 10 + w * 2, C->n, "sel %u  flash %05x-%05x  writing...              ", sel, off, off + 0x1FFFF);
         err = floppy_write_far(lba + w * 256, 256, DUMPBUF);
@@ -1642,6 +1702,23 @@ static void build_log(void) {
         LOGF("%04x %04x -> %02x  %08x %08x %08x %08x %08x\r\n", (u32)probe[i][0], (u32)probe[i][1], (u32)ah,
              q.ebx, q.ecx, q.edx, q.esi, q.edi);
     }
+    if (is_760()) {   /* PCI chipset: which Intel parts, and the shadow (PAM) state IBM's flash launcher changes */
+        static const u8 dv[] = { 0, 8, 0x10, 0x38, 0x48, 0x50, 0x58, 0x60 };
+        struct smreq q;
+        lput("\r\n760 PCI bus 0 (vendor:device class)\r\n");
+        for (i = 0; i < (int)sizeof(dv); i++) {
+            u32 a = 0x80000000u | ((u32)dv[i] << 8), id, cl;
+            outl(0xCF8, a); id = inl(0xCFC);
+            if ((id & 0xFFFF) == 0xFFFF) continue;
+            outl(0xCF8, a | 8); cl = inl(0xCFC);
+            LOGF("  dev %u fn %u  %04x:%04x  class %06x\r\n", (u32)(dv[i] >> 3), (u32)(dv[i] & 7), id & 0xFFFF, id >> 16, cl >> 8);
+        }
+        outl(0xCF8, 0x80000058u); LOGF("  PAM 58h-5Bh %08x", inl(0xCFC));
+        outl(0xCF8, 0x8000005Cu); LOGF("  5Ch-5Fh %08x", inl(0xCFC));
+        outl(0xCF8, 0x8000084Cu); LOGF("  PIIX 4Ch-4Fh %08x  port 98h %02x\r\n", inl(0xCFC), (u32)inb(0x98));
+        if (!smget(&q, 0, 0)) LOGF("  SMAPI system ID %02x -> IBM flasher file $00%02X000.FL1\r\n", q.ebx & 0xFF,
+            (u32)((q.ebx & 0xFF) == 0x11 ? 0x1D : (q.ebx & 0xFF) == 0x18 ? 0x1E : (q.ebx & 0xFF) == 0x21 ? 0x22 : 0));
+    }
     if (IS_SL) {   /* 82360SL second NVRAM bank (74h/76h): PS2 keeps the SMI port at 7E/7Fh there */
         struct smreq q; int ah;
         lput("\r\n750 NVRAM bank 2 (ports 74h/76h)\r\n");
@@ -1652,7 +1729,7 @@ static void build_log(void) {
     if (IS_SL) LOGF("\r\n750 CMOS checksums: CRC 32/33h %04x (computed %04x), CRC 40/41h %04x (computed %04x) -> %s\r\n",
         (cmos_read(0x32) << 8) | cmos_read(0x33), (u32)c_crc(), (cmos_read(0x40) << 8) | cmos_read(0x41), (u32)v_crc(),
         (u32)(v_check() ? "OK, settings writable" : "MISMATCH, settings view-only"));
-    if (M->kind == MK_C) LOGF("\r\n755C CMOS checksums: CRC 32/33h %04x (computed %04x), sum 40h %02x (computed %02x) -> %s\r\n",
+    if (IS_C) LOGF("\r\n755C CMOS checksums: CRC 32/33h %04x (computed %04x), sum 40h %02x (computed %02x) -> %s\r\n",
         (cmos_read(0x32) << 8) | cmos_read(0x33), (u32)c_crc(), cmos_read(0x40), (u32)c_sum(), (u32)(c_check() ? "OK, settings writable" : "MISMATCH, settings view-only"));
     lput("\r\nSettings as tpsetup reads them\r\n");
     for (i = 0; i < NSET; i++) {
@@ -1928,7 +2005,7 @@ void tp_main(void) {
         set_text_mode();
     } else {
         read_post_errors();
-        if (nerr && payload_len) launch_ibm();  /* POST errors: straight to IBM's Easy-Setup, which shows them */
+        if (nerr && HAVE_IBM) launch_ibm();  /* POST errors: straight to IBM's Easy-Setup, which shows them */
         load_settings();
     }
 #endif
